@@ -11,18 +11,18 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.3.0",
-    "@orpc/contract": "^1.12.0",
-    "@orpc/server": "^1.12.0",
-    "effect": "4.1.6"
+    "@electric-sql/pglite": "^0.6.3",
+    "@orpc/contract": "^1.17.4",
+    "@orpc/server": "^1.17.4",
+    "effect": "4.2.1"
   },
   "devDependencies": {
-    "@effect/vitest": "4.1.6",
+    "@effect/vitest": "4.2.1",
     "@every/counter-ui": "workspace:*",
-    "@types/node": "^26.6.6",
-    "playwright": "1.65.0",
+    "@types/node": "^26.6.12",
+    "playwright": "1.66.1",
     "typescript": "^6.0.3",
     "vibestack": "file:../../../../../packages/vibestack",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   }
 }

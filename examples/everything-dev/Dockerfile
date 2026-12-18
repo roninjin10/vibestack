@@ -1,6 +1,6 @@
 FROM node:26-slim AS builder
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@10.24.0 --activate
+RUN corepack enable && corepack prepare pnpm@10.34.10 --activate
 COPY package.json pnpm-workspace.yaml tsconfig.json ./
 COPY apps ./apps
 COPY scripts ./scripts

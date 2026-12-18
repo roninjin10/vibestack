@@ -61,8 +61,8 @@ export function applyAlchemyModule(targetDir: string, plan: ScaffoldPlan): void 
     scripts["dev:cf"] = "ALCHEMY_FAST_DISTILLED=1 alchemy dev";
     parsed.scripts = scripts;
     const devDeps = isPlainRecord(parsed.devDependencies) ? parsed.devDependencies : {};
-    devDeps.alchemy = "2.0.0-beta.85";
-    devDeps["@alchemy.run/cloudflare"] = "2.0.0-beta.85";
+    devDeps.alchemy = "2.0.0-beta.87";
+    devDeps["@alchemy.run/cloudflare"] = "2.0.0-beta.87";
     parsed.devDependencies = devDeps;
     fs.writeFileSync(rootPkgPath, `${JSON.stringify(parsed, null, 2)}\n`);
   }

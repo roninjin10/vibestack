@@ -638,7 +638,7 @@ resumed. `start` runs once per boot of
 the box in each worktree, after both: the commands that start what the project needs
 running, such as a local database, which no stop survives. An install command (`pnpm
 install`, `pnpm add`) is its own setup, and neither runs before it. Commands run on the
-exact Node `node` names (default 26.13.1). The worktrees of a box share one pnpm store,
+exact Node `node` names (default 26.15.1). The worktrees of a box share one pnpm store,
 one Turbo cache per repository and every spec result (`.spec-cache` entries) any of them
 computed, so a new worktree starts warm, and the image carries all three to new boxes
 (a box made from it keeps them and drops the image's own worktree and runs; one saved by

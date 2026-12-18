@@ -59,7 +59,7 @@ export function scaffoldHybrid(plan: ScaffoldPlan, backend: "rust" | "python"): 
 
   const files: Record<string, string> = {
     ".gitignore": `${DEFAULT_GITIGNORE}${backendIgnore}`,
-    ".nvmrc": "26.13.0\n",
+    ".nvmrc": "26.15.1\n",
     ".github/workflows/check.yml": baseCheckWorkflow({
       node: true,
       ignoreScripts: true,

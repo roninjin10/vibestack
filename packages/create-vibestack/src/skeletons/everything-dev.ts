@@ -681,7 +681,7 @@ export function applyEverythingDevOverlay(shellDir: string, plan: ScaffoldPlan, 
     fs.writeFileSync(file, content);
   }
   const nvmrc = path.join(shellDir, ".nvmrc");
-  if (!fs.existsSync(nvmrc)) fs.writeFileSync(nvmrc, "26.13.0\n");
+  if (!fs.existsSync(nvmrc)) fs.writeFileSync(nvmrc, "26.15.1\n");
 }
 
 export interface ScaffoldEverythingDevOptions {

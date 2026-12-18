@@ -5,11 +5,11 @@ description: Configure, test locally in workerd, and deploy Vibestack applicatio
 
 # Alchemy deployment, local runtime, and verification
 
-Vibestack uses **Alchemy v2** (`alchemy@2.0.0-beta.85` + `@alchemy.run/cloudflare@2.0.0-beta.85` + `@alchemy.run/test@2.0.0-beta.85`), Effect 4 native, running directly on Node 26+.
+Vibestack uses **Alchemy v2** (`alchemy@2.0.0-beta.87` + `@alchemy.run/cloudflare@2.0.0-beta.87` + `@alchemy.run/test@2.0.0-beta.87`), Effect 4 native, running directly on Node 26+.
 
 ## Hard rules
 
-- **Use Alchemy v2 only** (`alchemy` + `@alchemy.run/cloudflare` at `2.0.0-beta.85`). Never install legacy v1 (`alchemy-async` / `0.x`) or obsolete placeholders (`alchemy-effect`, `@alchemy.run/core`, `alchemy.run`).
+- **Use Alchemy v2 only** (`alchemy` + `@alchemy.run/cloudflare` at `2.0.0-beta.87`). Never install legacy v1 (`alchemy-async` / `0.x`) or obsolete placeholders (`alchemy-effect`, `@alchemy.run/core`, `alchemy.run`).
 - **Never install `@cloudflare/vite-plugin`** alongside Alchemy: `Cloudflare.Website.Vite` injects `@alchemy.run/cloudflare-runtime/vite` automatically and conflicts with `@cloudflare/vite-plugin`.
 - **Keep `pnpm check` offline and fast.** Never run live cloud deploys inside `pnpm check` or default `pnpm test`. Run offline `workerd` boot/integration verification in `pnpm test:deploy` (using `@alchemy.run/test/Vitest` with `dev: true`) and live post-deploy checks inside `Alchemy.Action` + `pnpm cli deploy --verify`.
 - **Always set `ALCHEMY_FAST_DISTILLED=1`** (or `--fast-distilled`) on Node 26 CLI invocations to lazy-load distilled cloud operations and cut startup time and heap usage.
@@ -20,8 +20,8 @@ Vibestack uses **Alchemy v2** (`alchemy@2.0.0-beta.85` + `@alchemy.run/cloudflar
 
 ## Toolchain alignment
 
-- Alchemy `2.0.0-beta.85` requires `effect: "^4.1.0"` and Node `>=26`.
-- Vibestack pins `effect: 4.1.6`, `@effect/platform-node: 4.1.6`, `@effect/vitest: 4.1.6`, and `vibelang` / `vibelang-runtime` / `vibelang-vite` at `0.0.16`, matching `alchemy@2.0.0-beta.85` with zero peer conflicts.
+- Alchemy `2.0.0-beta.87` requires `effect: "^4.1.4"` and Node `>=26`.
+- Vibestack pins `effect: 4.2.1`, `@effect/platform-node: 4.2.1`, `@effect/vitest: 4.2.1`, and `vibelang` / `vibelang-runtime` / `vibelang-vite` at `0.0.16`, matching `alchemy@2.0.0-beta.87`.
 - Pin exact `alchemy`, `@alchemy.run/cloudflare`, and `@alchemy.run/test` versions in `pnpm-workspace.yaml` under `catalog:`.
 
 ## Vibestack domain to Cloudflare mapping

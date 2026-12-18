@@ -14,7 +14,7 @@ import {
 export function scaffoldSpecsOnly(plan: ScaffoldPlan): void {
   writeFiles(plan.targetDir, {
     ".gitignore": DEFAULT_GITIGNORE,
-    ".nvmrc": "26.13.0\n",
+    ".nvmrc": "26.15.1\n",
     ".github/workflows/check.yml": baseCheckWorkflow({
       node: true,
       ignoreScripts: true,
@@ -24,8 +24,8 @@ export function scaffoldSpecsOnly(plan: ScaffoldPlan): void {
       name: plan.projectName,
       private: true,
       type: "module",
-      engines: { node: ">=26" },
-      packageManager: "pnpm@10.24.0",
+      engines: { node: ">=26.15.1" },
+      packageManager: "pnpm@10.34.10",
       scripts: {
         check: "spec check",
         gen: "spec gen",
@@ -296,37 +296,37 @@ export function scaffoldTypeScript(plan: ScaffoldPlan): void {
   const { shellCode, driverCode, testCode } = buildTsShellSources(isPlain);
 
   const appDeps: Record<string, string> = {};
-  if (!isPlain) appDeps.effect = "4.1.6";
+  if (!isPlain) appDeps.effect = "4.2.1";
   if (hasReact) {
     appDeps.react = "^19.3.1";
     appDeps["react-dom"] = "^19.3.1";
   }
 
   const appDevDeps: Record<string, string> = {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     typescript: "^6.0.3",
     vibestack: plan.vibestackVersion,
-    vitest: "5.1.0",
+    vitest: "5.1.2",
   };
-  if (!isPlain) appDevDeps["@effect/vitest"] = "4.1.6";
+  if (!isPlain) appDevDeps["@effect/vitest"] = "4.2.1";
   if (hasReact) {
-    appDevDeps["@types/react"] = "^19.3.0";
+    appDevDeps["@types/react"] = "^19.3.4";
     appDevDeps["@types/react-dom"] = "^19.3.0";
-    appDevDeps["@vitejs/plugin-react"] = "^6.3.0";
-    appDevDeps.vite = "8.3.5";
+    appDevDeps["@vitejs/plugin-react"] = "^6.3.1";
+    appDevDeps.vite = "8.4.4";
   }
 
   const rootDevDeps: Record<string, string> = {
     "@eslint/js": "^10.0.1",
-    eslint: "^10.14.0",
+    eslint: "^10.17.0",
     typescript: "^6.0.3",
-    "typescript-eslint": "^8.72.2",
+    "typescript-eslint": "^8.76.0",
     vibestack: plan.vibestackVersion,
   };
 
   writeFiles(plan.targetDir, {
     ".gitignore": DEFAULT_GITIGNORE,
-    ".nvmrc": "26.13.0\n",
+    ".nvmrc": "26.15.1\n",
     ".github/workflows/check.yml": baseCheckWorkflow({
       node: true,
       ignoreScripts: true,
@@ -354,8 +354,8 @@ export function scaffoldTypeScript(plan: ScaffoldPlan): void {
       name: plan.projectName,
       private: true,
       type: "module",
-      engines: { node: ">=26" },
-      packageManager: "pnpm@10.24.0",
+      engines: { node: ">=26.15.1" },
+      packageManager: "pnpm@10.34.10",
       scripts: {
         ...(hasReact ? { dev: `pnpm --filter ${appPackage} dev` } : {}),
         check: "spec check",

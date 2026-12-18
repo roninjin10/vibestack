@@ -74,10 +74,10 @@ export function applyCapacitorModule(targetDir: string, plan: ScaffoldPlan): voi
       scripts["cap:sync"] = "NODE_ENV=production npx cap sync";
       scripts["cap:release"] = "node scripts/capacitor-release.mjs";
       scripts["package:mobile"] = "node scripts/capacitor-release.mjs";
-      deps["@capacitor/core"] = "^7.0.0";
-      devDeps["@capacitor/cli"] = "^7.0.0";
-      devDeps["@capacitor/ios"] = "^7.0.0";
-      devDeps["@capacitor/android"] = "^7.0.0";
+      deps["@capacitor/core"] = "^9.2.0";
+      devDeps["@capacitor/cli"] = "^9.2.0";
+      devDeps["@capacitor/ios"] = "^9.2.0";
+      devDeps["@capacitor/android"] = "^9.2.0";
       parsed.scripts = scripts;
       parsed.dependencies = deps;
       parsed.devDependencies = devDeps;

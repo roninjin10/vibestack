@@ -462,7 +462,7 @@ export function scaffoldSolana(plan: ScaffoldPlan): void {
 
   writeFiles(plan.targetDir, {
     ".gitignore": `${DEFAULT_GITIGNORE}target/\n.anchor/\ntest-ledger/\n`,
-    ".nvmrc": "26.13.0\n",
+    ".nvmrc": "26.15.1\n",
     ".github/workflows/check.yml": baseCheckWorkflow({
       node: true,
       ignoreScripts: true,
@@ -493,8 +493,8 @@ export function scaffoldSolana(plan: ScaffoldPlan): void {
     "package.json": polyglotRootPackageJson(
       plan,
       {
-        codama: "^1.1.0",
-        litesvm: "^0.2.0",
+        codama: "^1.11.1",
+        litesvm: "^0.8.0",
       },
       {
         "program:build": `cargo build-sbf --manifest-path ${programDir}/Cargo.toml`,

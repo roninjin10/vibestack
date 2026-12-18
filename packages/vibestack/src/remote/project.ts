@@ -45,7 +45,7 @@ export interface RemoteProject {
   stallMinutes?: number;
   /** How long a watched command (a dev server) outlives a client that went silent. */
   detachHours?: number;
-  /** The exact Node version on the box, e.g. "26.13.1". */
+  /** The exact Node version on the box, e.g. "26.15.1". */
   node?: string;
 }
 
@@ -73,7 +73,7 @@ export interface Requirements {
   readonly provision: readonly string[];
   readonly provisionInputs: readonly string[];
   readonly start: readonly string[];
-  /** The exact Node version commands run with on the box: "26.13.1". */
+  /** The exact Node version commands run with on the box: "26.15.1". */
   readonly node: string;
 }
 
@@ -93,7 +93,7 @@ export const DEFAULTS = {
 } as const;
 
 /** The box's Node unless the project names one: exact, so every box of a repository computes the same cache keys. */
-export const BOX_NODE = "26.13.1";
+export const BOX_NODE = "26.15.1";
 const NODE_VERSION = /^\d+\.\d+\.\d+$/;
 
 const WATCHED = /(?:^|:)(?:dev|start|serve|preview|studio|storybook|watch)(?::|$)/;

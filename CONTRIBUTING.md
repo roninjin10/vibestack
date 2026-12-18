@@ -190,7 +190,7 @@ Quint version and replay the same recorded failure in both runners before
 adding it to a default workflow.
 
 **Python.** [LemmaScript issue 228](https://github.com/midspiral/LemmaScript/issues/228)
-proposes a Python frontend. The installed LemmaScript 0.6.18 has no such
+proposes a Python frontend. The installed LemmaScript 0.6.23 has no such
 public interface. The in-tree translator uses the existing direct Dafny
 proof stage, checks precondition feasibility and rejects unsupported syntax.
 The regression translates verified Dafny back to Python and compares it

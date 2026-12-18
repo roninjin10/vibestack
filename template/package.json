@@ -5,7 +5,7 @@
   "engines": {
     "node": ">=26.15.1"
   },
-  "packageManager": "pnpm@10.24.0",
+  "packageManager": "pnpm@10.34.10",
   "scripts": {
     "dev": "turbo run dev //#studio --continue=always",
     "start": "turbo run dev --continue=always",

@@ -264,7 +264,7 @@ export function otherPackageManager(root: string): string | undefined {
     const manager = manifest.packageManager;
     const [, name, version] = typeof manager === "string" ? /^([^@]*)(?:@(.*))?$/.exec(manager) ?? [] : [];
     if (typeof manager === "string" && name !== "pnpm") problems.push(`package.json names ${manager} as its packageManager: the stack uses pnpm alone`);
-    else if (typeof manager === "string" && !version) problems.push("package.json names pnpm without a version as its packageManager, which pnpm refuses to run: write pnpm@<version>, as pnpm@10.24.0");
+    else if (typeof manager === "string" && !version) problems.push("package.json names pnpm without a version as its packageManager, which pnpm refuses to run: write pnpm@<version>, as pnpm@10.34.10");
     const engines = isRecord(manifest.devEngines) ? manifest.devEngines.packageManager : undefined;
     const named = (Array.isArray(engines) ? engines : [engines]).flatMap((entry) => isRecord(entry) && typeof entry.name === "string" ? [entry.name] : []);
     if (named.length && !named.includes("pnpm")) problems.push(`package.json devEngines names ${named.join(", ")} as its packageManager: the stack uses pnpm alone; name pnpm there`);

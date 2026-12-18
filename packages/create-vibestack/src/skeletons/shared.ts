@@ -115,8 +115,8 @@ export function polyglotRootPackageJson(
     name: plan.projectName,
     private: true,
     type: "module",
-    engines: { node: ">=26" },
-    packageManager: "pnpm@10.24.0",
+    engines: { node: ">=26.15.1" },
+    packageManager: "pnpm@10.34.10",
     scripts: {
       dev: `pnpm --filter ${webPackageName(plan)} dev`,
       ...extraScripts,
@@ -164,14 +164,14 @@ export function reactWebPackageJson(
       "react-dom": "^19.3.1",
     },
     devDependencies: {
-      "@types/node": "^26.6.6",
-      "@types/react": "^19.3.0",
+      "@types/node": "^26.6.12",
+      "@types/react": "^19.3.4",
       "@types/react-dom": "^19.3.0",
-      "@vitejs/plugin-react": "^6.3.0",
+      "@vitejs/plugin-react": "^6.3.1",
       typescript: "^6.0.3",
       vibestack: plan.vibestackVersion,
-      vite: "8.3.5",
-      vitest: "5.1.0",
+      vite: "8.4.4",
+      vitest: "5.1.2",
     },
   });
 }
@@ -450,7 +450,7 @@ function formatPythonSyncStep(python: PythonWorkflowConfig): string {
 }
 
 function formatBrowserSetupSteps(): string[] {
-  const version = "0.7.10";
+  const version = "0.9.0";
   return [
     `      - uses: actions/cache@v6
         continue-on-error: true

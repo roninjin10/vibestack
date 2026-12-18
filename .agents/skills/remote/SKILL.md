@@ -98,7 +98,7 @@ it runs:
 | `provision` | `vibestack doctor --install` for vibestack and a project on it; otherwise Playwright's Chromium where the root `package.json` declares Playwright, and Quint's evaluator where the lockfile has Quint | installs box tools; runs when commands, lockfiles among `setupInputs`, `provisionInputs` or tool homes change |
 | `provisionInputs` | `**/vibestack/src/doctor.ts` | files beside lockfiles that decide what `provision` installs |
 | `start` | none | runs once per box boot in each worktree after setup and provision (e.g. a local database) |
-| `node` | `26.13.1` | exact Node version on the box, installed side by side |
+| `node` | `26.15.1` | exact Node version on the box, installed side by side |
 | `timeoutMinutes` | 1440 | a run that is not watched stops this long after its command starts (preparation has a 3-hour bound) |
 | `stallMinutes` | 45 | a run that is not watched stops if its processes write nothing and use under 2% of one core for this long |
 | `detachHours` | 12 | how long a watched dev server outlives a silent client |

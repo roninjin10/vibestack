@@ -31,7 +31,7 @@ export function scaffoldTauri(plan: ScaffoldPlan): void {
 
   writeFiles(plan.targetDir, {
     ".gitignore": `${DEFAULT_GITIGNORE}target/\nsrc-tauri/target/\n`,
-    ".nvmrc": "26.13.0\n",
+    ".nvmrc": "26.15.1\n",
     ".github/workflows/check.yml": baseCheckWorkflow({
       node: true,
       ignoreScripts: true,
@@ -89,7 +89,7 @@ jobs:
     }),
     "package.json": polyglotRootPackageJson(
       plan,
-      { "@tauri-apps/cli": "^2.3.0" },
+      { "@tauri-apps/cli": "^2.13.1" },
       {
         "tauri:dev": "cargo tauri dev",
         "tauri:build": "cargo tauri build",

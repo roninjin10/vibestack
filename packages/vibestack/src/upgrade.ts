@@ -874,7 +874,7 @@ export function initProject(root: string, options: InitOptions = {}): string[] {
     }
   }
 
-  if (json.packageManager === undefined) { json.packageManager = "pnpm@10.24.0"; manifestChanged = true; done.push("package.json packageManager: pnpm@10.24.0"); }
+  if (json.packageManager === undefined) { json.packageManager = "pnpm@10.34.10"; manifestChanged = true; done.push("package.json packageManager: pnpm@10.34.10"); }
   if (json.engines?.node === undefined) { json.engines = { ...(json.engines ?? {}), node: `>=${MIN_NODE}` }; manifestChanged = true; done.push(`package.json engines.node: >=${MIN_NODE}`); }
   if (json.type === undefined) { json.type = "module"; manifestChanged = true; done.push('package.json "type": "module"'); }
   else if (json.type !== "module") warn(`package.json: "type" is ${JSON.stringify(json.type)}; ES imports in src/ and test/ expect "type": "module"`);

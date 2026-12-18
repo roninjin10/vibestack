@@ -479,7 +479,7 @@ export function scaffoldEvm(plan: ScaffoldPlan): void {
 
   writeFiles(plan.targetDir, {
     ".gitignore": `${DEFAULT_GITIGNORE}contracts/out/\ncontracts/cache/\ncontracts/broadcast/\n`,
-    ".nvmrc": "26.13.0\n",
+    ".nvmrc": "26.15.1\n",
     ".github/workflows/check.yml": baseCheckWorkflow({
       node: true,
       ignoreScripts: true,
@@ -513,7 +513,7 @@ export function scaffoldEvm(plan: ScaffoldPlan): void {
     "package.json": polyglotRootPackageJson(
       plan,
       {
-        viem: "^2.23.0",
+        viem: "^2.58.14",
       },
       {
         "contracts:build": "forge build --root contracts",
@@ -541,15 +541,15 @@ export function scaffoldEvm(plan: ScaffoldPlan): void {
         "react-dom": "^19.3.1",
       },
       devDependencies: {
-        "@types/node": "^26.6.6",
-        "@types/react": "^19.3.0",
+        "@types/node": "^26.6.12",
+        "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
-        "@vitejs/plugin-react": "^6.3.0",
-        "@wagmi/cli": "^2.3.0",
+        "@vitejs/plugin-react": "^6.3.1",
+        "@wagmi/cli": "^2.10.1",
         typescript: "^6.0.3",
         vibestack: plan.vibestackVersion,
-        vite: "8.3.5",
-        vitest: "5.1.0",
+        vite: "8.4.4",
+        vitest: "5.1.2",
       },
     }),
     "apps/web/wagmi.config.ts": `import { defineConfig } from "@wagmi/cli";

@@ -309,7 +309,7 @@ it.effect("take a turn, look up the bill and pay it once, whatever the model say
       ]
     )
   })
-}).pipe(Effect.provide(NodeServices.layer)))
+}) |> Effect.provide(%, NodeServices.layer))
 
 // spec/assistant.md, "Story: Take a turn"; spec/assistant.md, "Story: Look up the bill"; spec/assistant.md, "Story: Pay a bill"; spec/assistant.md, "Story: Keep my details safe"; spec/assistant.md, "Story: Deliver promised effects after a restart"
 it.effect("emulates model and biller over loopback HTTP with strict canned rules, fault retries and wire logs", () => scoped(effect {
@@ -381,4 +381,4 @@ it.effect("emulates model and biller over loopback HTTP with strict canned rules
       )
     })
   }
-}).pipe(Effect.provide(NodeServices.layer)))
+}) |> Effect.provide(%, NodeServices.layer))

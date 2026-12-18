@@ -22,7 +22,7 @@
   ],
   "type": "module",
   "engines": {
-    "node": ">=26"
+    "node": ">=26.15.1"
   },
   "bin": {
     "create-vibestack": "./dist/cli.js"

@@ -106,6 +106,8 @@ describe("plan.ts flag resolution", () => {
       [["app", "--target", "evm", "--with", "trident"], "only valid with --target solana"],
       [["app", "--target", "rust", "--with", "capacitor"], "requires a web UI target"],
       [["app", "--target", "python", "--with", "alchemy"], "incompatible with --target python"],
+      [["app", "--target", "npm:@vibestack/kit", "--with", "capacitor"], "external"],
+      [["app", "--target", "npm:@vibestack/kit", "--without", "alchemy"], "external"],
       [["app", "--target", "npm:../evil-pkg"], "Invalid external npm package specifier"],
       [["app", "--target", "npm:bad;cmd"], "Invalid external npm package specifier"],
       [["app", "--target", "unknown-target"], "Unknown target"],

@@ -416,6 +416,13 @@ registerHooks({ load(url, context, next) {
     const failingFetch = `data:text/javascript,${encodeURIComponent(`globalThis.fetch = async () => new Response(null, { status: 404 });`)}`;
     await expect(runNode(["--import", failingFetch, path.join(published, "dist", "cli.js"), "failed-example", "--example", "order", "--no-install"], cwd)).rejects.toThrow("Failed to download example");
     expect(fs.existsSync(path.join(cwd, "failed-example"))).toBe(false);
+    const interrupted = `data:text/javascript,${encodeURIComponent(`
+      globalThis.fetch = async () => new Response(new ReadableStream({
+        start(controller) { controller.error(new DOMException("download timed out", "TimeoutError")); }
+      }));
+    `)}`;
+    await expect(runNode(["--import", interrupted, path.join(published, "dist", "cli.js"), "slow", "--example", "order", "--no-install"], cwd)).rejects.toThrow("timed out");
+    expect(fs.existsSync(path.join(cwd, "slow"))).toBe(false);
   }));
 
   test.skipIf(process.platform === "win32")("discovers standalone Cargo manifests and falls back to pnpm dlx / npx when vibestack is absent on non-Node repos", () => withTempDir(async (cwd) => {

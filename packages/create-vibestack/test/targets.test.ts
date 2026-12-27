@@ -530,7 +530,10 @@ describe.concurrent("create-vibestack multi-target skeletons and overlays", () =
         "program:build:verifiable": "anchor build --verifiable",
       },
     });
-    expect(fs.existsSync(path.join(target, "trident-tests/Cargo.toml"))).toBe(true);
+    const trident = fs.readFileSync(path.join(target, "trident-tests/Cargo.toml"), "utf8");
+    expect(trident).toContain("[workspace]");
+    expect(trident).toContain("[[bin]]");
+    expect(trident).toContain('path = "fuzz_tests/fuzz_0/test_fuzz.rs"');
     const solProgCargo = fs.readFileSync(path.join(target, "programs/vault_sol/Cargo.toml"), "utf8");
     expect(solProgCargo).not.toContain("pinocchio");
     expect(solProgCargo).not.toContain("mollusk-svm");
@@ -549,6 +552,18 @@ describe.concurrent("create-vibestack multi-target skeletons and overlays", () =
     });
   }));
 
+  test("generates an Alchemy v2 stack with explicit providers and state", () => withTempDir(async (cwd) => {
+    await runCli(["website", "--target", "ts-web", "--with", "alchemy", "--no-install"], cwd);
+    const target = path.join(cwd, "website");
+    expect(readJson(path.join(target, "package.json"))).toMatchObject({
+      devDependencies: { alchemy: "2.0.0-beta.87", "@alchemy.run/cloudflare": "2.0.0-beta.87", effect: "4.2.1" },
+    });
+    const entry = fs.readFileSync(path.join(target, "alchemy.run.ts"), "utf8");
+    expect(entry).toContain('export default Alchemy.Stack("website"');
+    expect(entry).toContain("providers: providers()");
+    expect(entry).toContain("state: Alchemy.localState()");
+  }));
+
   test("--with capacitor and --without alchemy,design-system compose cleanly on default omakase", () => withTempDir(async (cwd) => {
     await runCli(["cap-app", "--with", "capacitor", "--without", "alchemy,design-system", "--no-install"], cwd);
     const target = path.join(cwd, "cap-app");
@@ -558,7 +573,7 @@ describe.concurrent("create-vibestack multi-target skeletons and overlays", () =
     expect(fs.readFileSync(path.join(target, "apps/app/package.json"), "utf8")).toContain("@capacitor/core");
     expect(readJson(path.join(target, "apps/app/package.json"))).toMatchObject({
       scripts: {
-        "cap:sync": expect.stringContaining("cap sync"),
+        "cap:sync": "node scripts/capacitor-release.mjs --sync-only",
         "cap:release": "node scripts/capacitor-release.mjs",
         "package:mobile": "node scripts/capacitor-release.mjs",
       },
@@ -572,6 +587,23 @@ describe.concurrent("create-vibestack multi-target skeletons and overlays", () =
     expect(capReleaseScript).toContain('NODE_ENV: "production"');
     expect(capReleaseScript).toContain("VIBESTACK_CAP_DEV_URL");
     expect(capReleaseScript).toContain('"cap", "sync"');
+    const bin = path.join(target, "shims");
+    fs.mkdirSync(bin);
+    for (const tool of ["pnpm", "npx"]) {
+      const win = process.platform === "win32";
+      fs.writeFileSync(path.join(bin, win ? tool + ".cmd" : tool),
+        win ? `@echo ${tool} %* %NODE_ENV%\r\n` : `#!/bin/sh\necho "${tool} $* $NODE_ENV"\n`, { mode: 0o755 });
+    }
+    const app = path.join(target, "apps/app");
+    const run = (...args: string[]) => execFileSync(process.execPath, ["scripts/capacitor-release.mjs", ...args], {
+      cwd: app, encoding: "utf8", env: { ...process.env, PATH: bin },
+    }).trim().split(/\r?\n/);
+    expect(run("--sync-only")).toEqual(["npx cap sync production"]);
+    fs.mkdirSync(path.join(app, "ios"));
+    fs.mkdirSync(path.join(app, "dist"));
+    fs.writeFileSync(path.join(app, "dist/index.html"), "");
+    expect(run()).toEqual(["pnpm build production", "npx cap sync production"]);
+    expect(run("--skip-sync")).toEqual(["pnpm build production"]);
     expect(fs.readFileSync(path.join(target, ".gitignore"), "utf8")).toContain(".vibestack-cap-dev.json");
     expect(fs.readFileSync(path.join(target, "spec/nativeBridge.md"), "utf8")).toContain("./kinds/nativeBridge");
     expect(fs.existsSync(path.join(target, "alchemy.run.ts"))).toBe(false);

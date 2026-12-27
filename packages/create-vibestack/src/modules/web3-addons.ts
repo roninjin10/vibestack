@@ -326,6 +326,12 @@ name = "${programName}_trident"
 version = "0.1.0"
 edition = "2021"
 
+[workspace]
+
+[[bin]]
+name = "fuzz_0"
+path = "fuzz_tests/fuzz_0/test_fuzz.rs"
+
 ${buildRustLintsSection("lints")}
 
 [dependencies]

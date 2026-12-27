@@ -61,6 +61,7 @@ export function applyAlchemyModule(targetDir: string, plan: ScaffoldPlan): void 
     scripts["dev:cf"] = "ALCHEMY_FAST_DISTILLED=1 alchemy dev";
     parsed.scripts = scripts;
     const devDeps = isPlainRecord(parsed.devDependencies) ? parsed.devDependencies : {};
+    if (!isPlainRecord(parsed.dependencies) || !parsed.dependencies.effect) devDeps.effect ??= "4.2.1";
     devDeps.alchemy = "2.0.0-beta.87";
     devDeps["@alchemy.run/cloudflare"] = "2.0.0-beta.87";
     parsed.devDependencies = devDeps;
@@ -71,11 +72,14 @@ export function applyAlchemyModule(targetDir: string, plan: ScaffoldPlan): void 
   if (!fs.existsSync(alchemyPath)) {
     fs.writeFileSync(
       alchemyPath,
-      `import alchemy from "alchemy";
+      `import { providers } from "@alchemy.run/cloudflare/Providers";
+import * as Alchemy from "alchemy";
+import * as Effect from "effect/Effect";
 
-const app = await alchemy(${JSON.stringify(plan.projectName)});
-
-await app.finalize();
+export default Alchemy.Stack(${JSON.stringify(plan.projectName)}, {
+  providers: providers(),
+  state: Alchemy.localState(),
+}, Effect.succeed({}));
 `,
     );
   }

@@ -28,7 +28,36 @@ function stripDesignSystemFromPackageJson(pkgPath: string): void {
   stripPackageJsonEntries(pkgPath, ["@repo/design-system", "@repo/ui"]);
 }
 
-export function applyDesignSystemModule(targetDir: string, plan: ScaffoldPlan): void {
+function withDesignWorkspace(text: string): string {
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const lines = text.trimEnd().split(/\r?\n/);
+  const key = lines.findIndex((line) => /^(["']?)packages\1\s*:/.test(line));
+  if (key === -1) return `${text.trimEnd()}${text ? eol : ""}packages:${eol}  - packages/*${eol}`;
+  const glob = "packages/*";
+  const includesGlob = (entry: string) => entry.trim().replace(/^['"]|['"]$/g, "") === glob;
+  const inline = /^([^:]*:\s*\[)(.*)(\]\s*(?:#.*)?)$/.exec(lines[key]);
+  if (inline) {
+    if (inline[2].split(",").some(includesGlob)) return text;
+    const entries = inline[2].trimEnd().replace(/,$/, "");
+    lines[key] = inline[1] + (entries ? entries + ", " : "") + glob + inline[3];
+  } else {
+    let last = key;
+    let indent = "  ";
+    for (let i = key + 1; i < lines.length; i++) {
+      const line = lines[i].replace(/#.*$/, "");
+      if (!line.trim()) continue;
+      const entry = /^(\s*)-\s+(.+)$/.exec(line);
+      if (!entry) break;
+      if (includesGlob(entry[2])) return text;
+      last = i;
+      indent = entry[1];
+    }
+    lines.splice(last + 1, 0, `${indent}- ${glob}`);
+  }
+  return lines.join(eol) + eol;
+}
+
+export function applyDesignSystemModule(targetDir: string, plan: ScaffoldPlan, template: () => string): void {
   if (plan.withoutModules.includes("design-system")) {
     fs.rmSync(path.join(targetDir, "packages", "design-system"), { recursive: true, force: true });
     fs.rmSync(path.join(targetDir, "packages", "ui"), { recursive: true, force: true });
@@ -67,30 +96,19 @@ export function applyDesignSystemModule(targetDir: string, plan: ScaffoldPlan): 
         private: true,
         type: "module",
         scripts: {
-          build: "vibestack design build",
+          build: "vibestack tokens build",
         },
         devDependencies: {
           vibestack: plan.vibestackVersion,
         },
       }),
     );
-    fs.writeFileSync(
-      path.join(dsDir, "tokens.json"),
-      json({
-        color: {
-          surface: { $type: "color", $value: "#ffffff" },
-          ink: { $type: "color", $value: "#111827" },
-          accent: { $type: "color", $value: "#2563eb" },
-        },
-      }),
-    );
+    const source = path.join(template(), "packages", "design-system");
+    for (const name of ["tokens.json", "design.md"]) fs.copyFileSync(path.join(source, name), path.join(dsDir, name));
   }
 
   const wsPath = path.join(targetDir, "pnpm-workspace.yaml");
-  if (fs.existsSync(wsPath)) {
-    const current = fs.readFileSync(wsPath, "utf8");
-    if (!current.includes("packages/*")) {
-      fs.writeFileSync(wsPath, `${current.trimEnd()}\n  - packages/*\n`);
-    }
-  }
+  const current = fs.existsSync(wsPath) ? fs.readFileSync(wsPath, "utf8") : "";
+  const updated = withDesignWorkspace(current);
+  if (updated !== current) fs.writeFileSync(wsPath, updated);
 }

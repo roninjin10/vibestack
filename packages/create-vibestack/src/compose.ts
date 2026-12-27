@@ -301,6 +301,7 @@ async function extractExampleStream(
   name: ExampleName,
   targetDir: string,
   flavor: "bsd" | "gnu",
+  signal: AbortSignal,
 ): Promise<void> {
   const args = flavor === "bsd"
     ? ["-xzf", "-", "--strip-components=3", "-C", targetDir, `--include=*/examples/${name}/*`]
@@ -315,11 +316,15 @@ async function extractExampleStream(
   const streamPromise = pipeline(
     Readable.fromWeb(body as Parameters<typeof Readable.fromWeb>[0]),
     child.stdin,
-  ).catch(() => {});
-  const [status] = await Promise.all([exitPromise, streamPromise]);
+  ).catch((error: unknown) => error instanceof Error ? error : new Error("Example download interrupted.", { cause: error }));
+  const [status, streamError] = await Promise.all([exitPromise, streamPromise]);
+  if (signal.aborted || streamError?.name === "TimeoutError") {
+    throw new Error(`Downloading example "${name}" from GitHub timed out.`, { cause: streamError ?? signal.reason });
+  }
   if (status !== 0) {
     throw new Error(`Failed to extract example "${name}": ${stderr.trim()}`);
   }
+  if (streamError) throw streamError;
   if (fs.readdirSync(targetDir).length === 0) {
     throw new Error(`Example "${name}" was not found in the downloaded archive.`);
   }
@@ -331,21 +336,23 @@ async function downloadExampleFromGitHub(name: ExampleName, version: string, tar
     "https://github.com/lalalune/vibestack/archive/refs/heads/main.tar.gz",
   ];
   const flavorPromise = detectTarFlavor();
-  let response: Response | undefined;
+  let download: { response: Response; signal: AbortSignal } | undefined;
   for (const url of urls) {
-    const attempt = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(60_000) });
-    if (attempt.ok) {
-      response = attempt;
+    const signal = AbortSignal.timeout(60_000);
+    const response = await fetch(url, { redirect: "follow", signal });
+    if (response.ok) {
+      download = { response, signal };
       break;
     }
-    await attempt.body?.cancel().catch(() => {});
+    await response.body?.cancel().catch(() => {});
   }
-  if (!response) {
+  if (!download) {
     throw new Error(`Failed to download example "${name}" from GitHub.`);
   }
+  const { response, signal } = download;
   const flavor = await flavorPromise;
   if (flavor !== "other" && response.body) {
-    await extractExampleStream(response.body, name, targetDir, flavor);
+    await extractExampleStream(response.body, name, targetDir, flavor, signal);
     fs.rmSync(path.join(targetDir, "pnpm-lock.yaml"), { force: true });
     return;
   }
@@ -518,12 +525,17 @@ function preflightExternalKit(
   const pkgBytes = staged.get("package.json");
   const rootPkg = pkgBytes !== undefined ? parseJsonObjectText(`${specifier}:package.json`, pkgBytes.toString("utf8")) : undefined;
   const configBytes = staged.get("vibestack.json");
-  if (configBytes !== undefined) {
+  const owners = configBytes === undefined ? [] :
     configuredOwnerPackageDirs(parseJsonObjectText(`${specifier}:vibestack.json`, configBytes.toString("utf8")));
-  }
   const workspaceBytes = staged.get("pnpm-workspace.yaml");
   const workspaceYaml = workspaceBytes?.toString("utf8");
-  if (workspaceYaml !== undefined) parseWorkspacePatterns(workspaceYaml);
+  const ownerFiles = new Set(owners.map((dir) => path.posix.join(dir, "package.json")));
+  const workspaceFiles = parseWorkspacePatterns(workspaceYaml ?? "").map((pattern) => path.posix.join(pattern, "package.json"));
+  for (const [file, bytes] of staged) {
+    if (ownerFiles.has(file) || workspaceFiles.some((pattern) => path.posix.matchesGlob(file, pattern))) {
+      parseJsonObjectText(`${specifier}:${file}`, bytes.toString("utf8"));
+    }
+  }
   return resolveTargetVibestackVersion(specifier, explicitVibestackVersion, pkgVersion, rootPkg, workspaceYaml);
 }
 
@@ -634,6 +646,7 @@ export async function composeProject(
   pkgVersion: string,
   options?: ComposeProjectOptions,
 ): Promise<ComposeResult> {
+  const template = () => resolveTemplateDir(packageRoot);
   if (plan.source.kind === "example") {
     fs.mkdirSync(plan.targetDir, { recursive: true });
     await populateFromTemplateOrExample(plan.source, packageRoot, pkgVersion, plan.targetDir);
@@ -650,7 +663,7 @@ export async function composeProject(
     }
     applyCapacitorModule(plan.targetDir, plan);
     applyAlchemyModule(plan.targetDir, plan);
-    applyDesignSystemModule(plan.targetDir, plan);
+    applyDesignSystemModule(plan.targetDir, plan, template);
     applyProjectCustomizations(plan.targetDir, plan.projectName, plan.vibestackVersion, plan.mode);
     return { resolvedVibestackVersion: plan.vibestackVersion };
   }
@@ -669,7 +682,7 @@ export async function composeProject(
       : { ...plan, vibestackVersion: resolvedVersion };
     applyCapacitorModule(plan.targetDir, effectivePlan);
     applyAlchemyModule(plan.targetDir, effectivePlan);
-    applyDesignSystemModule(plan.targetDir, effectivePlan);
+    applyDesignSystemModule(plan.targetDir, effectivePlan, template);
     applyWeb3Addons(plan.targetDir, effectivePlan);
     applyProjectCustomizations(plan.targetDir, plan.projectName, resolvedVersion, plan.mode);
     return { resolvedVibestackVersion: resolvedVersion };
@@ -742,7 +755,7 @@ export async function composeProject(
 
   applyCapacitorModule(plan.targetDir, plan);
   applyAlchemyModule(plan.targetDir, plan);
-  applyDesignSystemModule(plan.targetDir, plan);
+  applyDesignSystemModule(plan.targetDir, plan, template);
   applyWeb3Addons(plan.targetDir, plan);
   const packagePrefix = workspacePackagePrefix(plan);
   if (targetName === "standard" && packagePrefix !== TEMPLATE_PACKAGE_PREFIX) {

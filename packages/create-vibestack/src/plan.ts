@@ -341,6 +341,9 @@ function resolveModules(
       return { ok: false, message: `Module "${mod}" cannot be passed to both --with and --without.` };
     }
   }
+  if (target.kind === "external" && (withSet.size || withoutSet.size)) {
+    return { ok: false, message: "External kits define their own modules. Remove --with and --without when using an external npm target." };
+  }
   if (target.kind === "builtin" && target.name === "everything-dev") {
     // The shell is everything.dev's own `bos init`, which brings its own infrastructure (its alchemy `infra:*` scripts)
     // and UI kit; vibestack's alchemy and design-system modules assume a vibestack-written workspace.

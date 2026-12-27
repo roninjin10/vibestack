@@ -272,6 +272,37 @@ describe.concurrent("open-set directory targets and target version locking", () 
     });
   }));
 
+  test.each([
+    ["packages:\n  - apps/*", "packages:\n  - apps/*\n  - packages/*"],
+    ["packages: [apps/*]", "packages: [apps/*, packages/*]"],
+    ["packages: []", "packages: [packages/*]"],
+    ["packages:\n  - 'packages/*'", "packages:\n  - 'packages/*'"],
+  ])("keeps workspace catalog entries after adding the design system to %s", (input, expected) => inSandbox(async ({ root, targetsRoot }) => {
+    const catalog = "\ncatalog:\n  react: ^19\n";
+    writeTargetFixture(targetsRoot, "kit", { "package.json": "{}", "pnpm-workspace.yaml": input + catalog });
+    const command = parseArgs(["app", "--target", "kit", "--with", "design-system", "--no-install"], root, packageVersion, { targetsRoot });
+    if (command.kind !== "create") throw new Error("expected kit plan");
+    await composeProject(command, packageRoot, packageVersion);
+    expect(fs.readFileSync(path.join(command.targetDir, "pnpm-workspace.yaml"), "utf8")).toBe(expected + catalog);
+    const design = path.join(command.targetDir, "packages/design-system");
+    expect(readJson(path.join(design, "package.json"))).toMatchObject({ scripts: { build: "vibestack tokens build" } });
+    expect(fs.existsSync(path.join(design, "design.md"))).toBe(true);
+  }));
+
+  test.each([
+    ["pnpm-workspace.yaml", "packages:\n  - packages/*\n"],
+    ["vibestack.json", JSON.stringify({ spec: { owners: { app: { dir: "packages/app" } } } })],
+  ])("validates external member manifests from %s before writing", (file, config) => inSandbox(async ({ root, work }) => {
+    const command = parseArgs([work, "--target", "npm:@vibestack/kit", "--no-install"], root, packageVersion);
+    if (command.kind !== "create") throw new Error("expected external plan");
+    await expect(composeProject(command, packageRoot, packageVersion, {
+      unpacker: makeExternalUnpacker("@vibestack/kit", {
+        "package.json": "{}", [file]: config, "packages/app/package.json": "{ broken",
+      }),
+    })).rejects.toThrow("package.json");
+    expect(fs.readdirSync(work)).toEqual([]);
+  }));
+
   test("applies target version locking and fail-closed relative-pin guard to external npm:<pkg> kits", () => inSandbox(async ({ root }) => {
     const outKeep = path.join(root, "ext-keep");
     const keepCmd = parseArgs([outKeep, "--target", "npm:@vibestack/pinned-kit", "--no-install"], root, packageVersion);

@@ -25,11 +25,14 @@ workflows only at a repository's root, and the next steps say that repository's 
 | Flag | Description |
 | --- | --- |
 | `--target <name\|npm:<pkg>>` | Select a target skeleton, a dynamically discovered directory under `targets/<name>/`, or a declarative external kit (`npm:<pkg>`); cannot be combined with `--example` |
+| `--with <modules>` / `--without <modules>` | Add or omit comma-separated modules on supported targets. External npm kits define their own contents and reject these flags. |
 | `--example <name>` | Scaffold an example instead of the starter template (`order`, `dashboard`, `fullstack`, `assistant`, `everything-dev`, `python-llm`, `rust-game`); Node examples also include the template's `.github/workflows/check.yml` and `.nvmrc` |
 | `--mode <mode>` | Set `mode` (`vibelang`, `typescript`, or `specs-only`) in `vibestack.json`, merging into an existing `vibestack.json` (preserving `spec.owners`, `defaults`, and `stages`) when present |
 | `--no-install` | Skip `pnpm install`, `vibestack init`, and `vibestack doctor --install` (which downloads Dafny 4.11 and its Z3, Quint's evaluator and Chromium once, where they are missing); the next steps it prints list them, with a second `pnpm install` for what `vibestack init` adds to `package.json`, and, where it made the repository, a `git add --all && git commit` of the lockfile and agent files they write, which the project's `.github/workflows/check.yml` installs from |
 | `--dev` / `--no-dev` | Start `pnpm dev` (Studio and the app) when done, or do not; by default a person in a terminal is asked |
 | `--vibestack-version <ver\|path>` | Override a target's pin with a GitHub release, `latest`, a URL, a registry range, a local directory or a tarball |
+
+For example, `pnpm create vibestack site --target ts-web --with alchemy,design-system` adds an empty Alchemy v2 stack with Cloudflare providers and local state, plus a workspace design system. Run `pnpm --dir packages/design-system build` inside the new project to generate the theme from its tokens.
 
 ### Open-set targets and version locking
 

@@ -27,10 +27,21 @@ const skipSync = process.argv.includes("--skip-sync");
 const env = { ...process.env, NODE_ENV: "production" };
 delete env.VIBESTACK_CAP_DEV_URL;
 
-const build = spawnSync("pnpm", ["build"], { cwd: appDir, env, stdio: "inherit" });
-if (build.status !== 0) {
-  process.exit(build.status ?? 1);
+function run(command, args) {
+  const options = { cwd: appDir, env, stdio: "inherit" };
+  const result = process.platform === "win32"
+    ? spawnSync([command, ...args].join(" "), { ...options, shell: true })
+    : spawnSync(command, args, options);
+  if (result.error) throw result.error;
+  if (result.status !== 0) process.exit(result.status ?? 1);
 }
+
+const sync = () => run("npx", ["cap", "sync"]);
+if (process.argv.includes("--sync-only")) {
+  sync();
+  process.exit(0);
+}
+run("pnpm", ["build"]);
 
 const indexHtml = path.join(appDir, "dist", "index.html");
 if (!fs.existsSync(indexHtml)) {
@@ -47,12 +58,7 @@ for (const stale of [".vibestack-cap-dev.json", ".cache/capacitor.dev.config.jso
 }
 
 const hasNativePlatform = fs.existsSync(path.join(appDir, "ios")) || fs.existsSync(path.join(appDir, "android"));
-if (!skipSync && hasNativePlatform) {
-  const sync = spawnSync("npx", ["cap", "sync"], { cwd: appDir, env, stdio: "inherit" });
-  if (sync.status !== 0) {
-    process.exit(sync.status ?? 1);
-  }
-}
+if (!skipSync && hasNativePlatform) sync();
 `;
 
 export function applyCapacitorModule(targetDir: string, plan: ScaffoldPlan): void {
@@ -71,7 +77,7 @@ export function applyCapacitorModule(targetDir: string, plan: ScaffoldPlan): voi
       const scripts = isRecord(parsed.scripts) ? parsed.scripts : {};
       const deps = isRecord(parsed.dependencies) ? parsed.dependencies : {};
       const devDeps = isRecord(parsed.devDependencies) ? parsed.devDependencies : {};
-      scripts["cap:sync"] = "NODE_ENV=production npx cap sync";
+      scripts["cap:sync"] = "node scripts/capacitor-release.mjs --sync-only";
       scripts["cap:release"] = "node scripts/capacitor-release.mjs";
       scripts["package:mobile"] = "node scripts/capacitor-release.mjs";
       deps["@capacitor/core"] = "^9.2.0";

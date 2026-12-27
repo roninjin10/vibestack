@@ -493,19 +493,37 @@ class PreviewBoundary extends Component {
   }
 }
 
+function actionArg(value) {
+  if (typeof value?.type === "string" && typeof value.preventDefault === "function") {
+    const { type, key, target } = value;
+    return {
+      type,
+      ...(typeof key === "string" && { key }),
+      ...(typeof target?.value === "string" && { value: target.value }),
+      ...(typeof target?.checked === "boolean" && { checked: target.checked }),
+    };
+  }
+  try {
+    return structuredClone(value);
+  } catch {
+    return Object.prototype.toString.call(value);
+  }
+}
+
 function bindArgs(raw, propNames, postToParent) {
+  const action = (prop) => (...args) => postToParent({ type: "studio:action", prop, args: args.map(actionArg) });
   const out = {};
   const src = raw && typeof raw === "object" ? raw : {};
   for (const [k, v] of Object.entries(src)) {
     if (v === "__fn__" || (typeof k === "string" && /^on[A-Z]/.test(k) && typeof v !== "function")) {
-      out[k] = (...a) => postToParent({ type: "studio:action", prop: k, args: a });
+      out[k] = action(k);
     } else {
       out[k] = v;
     }
   }
   for (const name of propNames || []) {
     if (/^on[A-Z]/.test(name) && typeof out[name] !== "function") {
-      out[name] = (...a) => postToParent({ type: "studio:action", prop: name, args: a });
+      out[name] = action(name);
     }
   }
   return out;

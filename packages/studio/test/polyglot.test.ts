@@ -4,7 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { candidatePortsFor, deviceView, parseAppDirResponse } from "../src/device.ts";
-import { Simulator, locateGenModule } from "../src/graph.ts";
+import type { ComponentIndex } from "../../vibestack/src/stories/emit.ts";
+import { manifestOf } from "../src/doc.ts";
+import { Simulator, graphOfSpec, locateGenModule } from "../src/graph.ts";
 import { formatAppCommand, markComponentsUnavailable, shouldFetchComponents } from "../src/page/projectView.ts";
 import { ensurePreview } from "../src/preview.ts";
 import {
@@ -353,6 +355,74 @@ describe('polyglot Studio deviceView (spec/index.md, "Story: Preview the app")',
     expect(formatAppCommand("cargo run -p vaultbound --bin vaultbound -- serve --port 5173")).toBe("cargo run -p vaultbound --bin vaultbound -- serve --port 5173");
     expect(formatAppCommand("PYTHONPATH=.:src uv run --no-sync python -m mini_llm.server --port 8000")).toBe("PYTHONPATH=.:src uv run --no-sync python -m mini_llm.server --port 8000");
   });
+});
+
+describe('Studio model graphs (spec/components.md, "Story: Inspect a component and its stories")', () => {
+  const file = "spec/index.md";
+  const payment = (next: string, guard = "s.status == Open", variants = "Open | Partial | Paid", extra = "") =>
+    graphOfSpec(file, "spec", [
+      "# Payments", "", "## Domain", "", "### Payment state", "", "```quint",
+      `type Status = ${variants}`,
+      "type State = { status: Status, amount: int }",
+      "val initial: State = { status: Open, amount: 0 }",
+      "```", "", "## Story: Pay", "", "### Paying", "", "```quint",
+      `pure def canPay(s: State, amount: int${extra}): bool = ${guard}`,
+      `pure def pay(s: State, amount: int${extra}): State = { ...s, status: ${next} }`,
+      "```", "",
+    ].join("\n"));
+
+  it("recognizes an enum starting with a pipe", () => {
+    const inline = payment("Paid");
+    const piped = payment("Paid", undefined, "\n  | Open\n  | Partial\n  | Paid");
+    expect(piped.projectionKind).toBe("enum");
+    expect(piped.nodes).toEqual(inline.nodes);
+    expect(piped.edges).toEqual(inline.edges);
+  });
+
+  it("keeps each condition and unchanged status in chained branches", () => {
+    const graph = payment("if (amount > 9) Paid else if (amount > 0) Partial else s.status");
+    expect(graph.edges.map(({ to, condition }) => [to, condition])).toEqual([
+      ["Paid", "amount > 9"],
+      ["Partial", "not(amount > 9) and amount > 0"],
+      ["Open", "not(amount > 9) and not(amount > 0)"],
+    ]);
+  });
+
+  it("keeps both sides of a conditional enum parameter", () => {
+    const graph = payment("if (amount > 0) next else s.status", undefined, undefined, ", next: Status");
+    expect(graph.edges.map(({ to, condition }) => [to, condition])).toEqual([
+      ["Open", "amount > 0"], ["Partial", "amount > 0"], ["Paid", "amount > 0"], ["Open", "not(amount > 0)"],
+    ]);
+    expect(new Set(graph.edges.map((edge) => edge.id)).size).toBe(4);
+  });
+
+  it("shows the same sources for negated equality and inequality", () => {
+    const sources = (guard: string) => payment("Paid", guard).edges.map((edge) => edge.from);
+    expect(sources("not(s.status == Paid)")).toEqual(["Open", "Partial"]);
+    expect(sources("not(s.status == Paid)")).toEqual(sources("s.status != Paid"));
+  });
+
+  it("links qualified and unique component citations and leaves ambiguous headings unlinked", () => {
+    const text = "# Shop\n\n## Story: Pay\n\n### Payment\n\n### Cart\n\n## Story: Refund\n\n### Payment\n";
+    const catalog: ComponentIndex = { version: 1, components: ["Story: Pay / Payment", "Cart", "Payment"].map((heading) => ({
+      id: heading, name: heading, package: "fixture", title: heading, description: "", source: { file: "src/Shop.tsx", line: 1 },
+      props: [], diagnostics: [], stories: [], citations: [{ spec: file, heading }],
+    })) };
+    const { rules } = graphOfSpec(file, "spec", text, catalog);
+    const linked = (key: string) => rules[key].components.map((c) => c.id);
+    expect(linked("Story: Pay / Payment")).toEqual(["Story: Pay / Payment"]);
+    expect(linked("Story: Refund / Payment")).toEqual([]);
+    expect(linked("Story: Pay / Cart")).toEqual(["Cart"]);
+  });
+});
+
+// spec/outline.md, "Story: Group rules under stories"
+it("distinguishes unchanged and reordered rules before the first story", () => {
+  const root = makeTempDir("studio-manifest-");
+  const specs = (a: string, b: string) => ({ "spec/index.md": `# Shop\n\n### ${a}\n\n### ${b}\n\n## Story: Pay\n` });
+  const baseline = specs("First", "Second");
+  expect(manifestOf(root, baseline, baseline, {}).changes).toEqual([]);
+  expect(manifestOf(root, baseline, specs("Second", "First"), {}).changes.map((change) => change.what)).toEqual([["reordered"]]);
 });
 
 describe('polyglot Studio model simulation (spec/index.md, "Story: Preview the app")', () => {

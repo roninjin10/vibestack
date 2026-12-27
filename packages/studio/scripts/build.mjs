@@ -43,6 +43,7 @@ function pruneStaleCompiled(dir, rootDir, sourceExts) {
     }
     if (!/\.(?:js|d\.ts|js\.map|d\.ts\.map)$/.test(entry.name)) continue;
     const rel = path.relative(rootDir, abs).replace(/(?:\.d\.ts(?:\.map)?|\.js(?:\.map)?)$/, "");
+    if (/\.vibex?\.pure$/.test(rel) && fs.existsSync(path.join(packagesDir, rel.slice(0, -".pure".length)))) continue;
     if (!sourceExts.some((ext) => fs.existsSync(path.join(packagesDir, rel + ext)))) {
       fs.rmSync(abs, { force: true });
     }

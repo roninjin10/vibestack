@@ -619,13 +619,13 @@ describe.concurrent("Studio through its server, its files and a browser", () => 
     const spawner = try ChildProcessSpawner
     const catalog: ComponentIndex = { version: 1, components: [{
       id: "DoorView", name: "DoorView", package: "fixture", title: "DoorView", description: "", source: { file: "src/DoorView.tsx", line: 1 },
-      props: [{ name: "door", kind: "object", required: true }], diagnostics: [],
+      props: [{ name: "door", kind: "object", required: true }, { name: "onClick", kind: "function", required: true }], diagnostics: [],
       model: { spec: "spec/door.md", module: "door", state: "Door", events: ["setAlarm", "move"] },
       stories: [{ id: "DoorView-model", name: "Model", kind: "model", args: { door: { mode: "Closed", opened: 0, alarm: false } } }],
     }] }
     const root = try scratch({
       "spec/door.md": try fs.readFileString(`${REPO_ROOT}/selftest/fixtures/door.md`), "generated/stories/catalog.json": toJson(catalog),
-      "src/DoorView.tsx": 'export function DoorView({ door }: { door: { alarm: boolean } }) { return <output>{door.alarm ? "alarm on" : "alarm off"}</output>; }\n',
+      "src/DoorView.tsx": 'export function DoorView({ door, onClick }) { return <><output>{door.alarm ? "alarm on" : "alarm off"}</output><button value="bell" onClick={e => onClick(e, "plain")}>Ring</button></>; }\n',
     })
     const generated = try spawner.exitCode(ChildProcess.make(NODE, [`${TOOLS}/spec.ts`, "gen"], { cwd: root, stdout: "ignore", stderr: "inherit" }))
     // The simulation loads the project's generated module, which only Studio's own program can: `spec studio`, as a person starts it.
@@ -636,6 +636,12 @@ describe.concurrent("Studio through its server, its files and a browser", () => 
     const before = try on(() => shown().innerText())
     try on(() => page.getByRole("button", { name: "▶ setAlarm", exact: true }).click())
     try on(() => shown().filter({ hasText: "alarm on" }).waitFor({ timeout: 15_000 }))
+    const errors: string[] = []
+    try Effect.sync(() => page.on("pageerror", (e) => errors.push(e.message)))
+    try on(() => page.getByRole("button", { name: "Disable element inspector" }).click())
+    try on(() => page.frameLocator("iframe").getByRole("button", { name: "Ring" }).click())
+    try on(() => page.getByText('onClick({"type":"click","value":"bell"}, "plain")').waitFor({ timeout: 5_000 }))
+    try check(() => assert.deepStrictEqual(errors, []))
     const api = try client(studioUrl)
     const previewInfo = (try api.get("/api/preview?project=.")).body as { url: string }
     const previewApi = try client(previewInfo.url.replace(/\/$/, ""))

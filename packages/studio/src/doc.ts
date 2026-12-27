@@ -94,6 +94,10 @@ export function manifestOf(root: string, baseline: Record<string, string>, curre
   // Order: each list of siblings, as baseline ids, against the same list in the baseline.
   const byId = new Map(after.map((n) => [n.id, n]));
   const baseId = (n: Node | undefined) => (n ? baseOf(n)?.id : undefined);
+  const parentBaseOf = (n: Node) => {
+    const parent = n.parent ? byId.get(n.parent) : undefined;
+    return parent ? baseId(parent) : n.parent;
+  };
   const group = (nodes: Node[], key: (n: Node) => string | undefined, id: (n: Node) => string) => {
     const lists = new Map<string, string[]>();
     for (const n of nodes) { const k = key(n); if (k) lists.set(k, [...(lists.get(k) ?? []), id(n)]); }
@@ -101,7 +105,7 @@ export function manifestOf(root: string, baseline: Record<string, string>, curre
   };
   const beforeKids = group(before, (n) => n.parent ?? n.file, (n) => n.id);
   const shuffled = new Set<string>();
-  for (const [k, list] of group(after.filter((n) => baseId(n)), (n) => (n.parent ? baseId(byId.get(n.parent)) : n.file), (n) => baseId(n)!)) {
+  for (const [k, list] of group(after.filter((n) => baseId(n)), (n) => (n.parent ? parentBaseOf(n) : n.file), (n) => baseId(n)!)) {
     const original = (beforeKids.get(k) ?? []).filter((id) => list.includes(id));
     for (const e of edits(original, list.filter((id) => original.includes(id)))) if (e.op === "+") shuffled.add(e.item);
   }
@@ -119,7 +123,7 @@ export function manifestOf(root: string, baseline: Record<string, string>, curre
     const todo: string[] = [];
     if (b.heading !== n.heading) { what.push(`renamed from "${b.heading}"`); todo.push(TODO.renamed); }
     if (b.file !== n.file) { what.push(`moved from ${b.file}`); todo.push(TODO.respec); }
-    const parentBase = n.parent ? baseId(byId.get(n.parent)) : undefined;
+    const parentBase = parentBaseOf(n);
     if (n.kind === "rule" && b.file === n.file && parentBase !== b.parent) { what.push(`moved from "${was.get(b.parent!)?.heading ?? "the top"}"`); todo.push(TODO.regrouped); }
     else if (shuffled.has(b.id)) what.push("reordered");
     const prose = b.prose !== n.prose, quint = b.quint !== n.quint;

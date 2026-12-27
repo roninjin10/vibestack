@@ -275,7 +275,7 @@ function parseRecordFields(body: string): { name: string; type: string }[] | und
 }
 
 function parseEnumVariants(body: string): string[] | undefined {
-  const parts = splitTopLevel(body, "|");
+  const parts = splitTopLevel(body.trim().replace(/^\|/, ""), "|");
   if (parts.length < 2) return undefined;
   return parts.every((p) => /^[A-Z][A-Za-z0-9_]*$/.test(p)) ? parts : undefined;
 }
@@ -420,12 +420,13 @@ function extractSender(guardBody: string | undefined, roles: string[]): string |
 function extractFromStates(guardBody: string | undefined, stateParam: string, statusField: string, variants: string[]): string[] | undefined {
   if (!guardBody) return undefined;
   const escaped = `${escapeRegex(stateParam)}\\.${escapeRegex(statusField)}`;
-  const eqMatches = [...guardBody.matchAll(new RegExp(`\\b${escaped}\\s*==\\s*([A-Z][A-Za-z0-9_]*)\\b`, "g"))]
+  const guard = guardBody.replace(new RegExp(`\\bnot\\s*\\(\\s*${escaped}\\s*==\\s*([A-Z]\\w*)\\s*\\)`, "g"), `${stateParam}.${statusField} != $1`);
+  const eqMatches = [...guard.matchAll(new RegExp(`\\b${escaped}\\s*==\\s*([A-Z][A-Za-z0-9_]*)\\b`, "g"))]
     .map((m) => m[1]).filter((v) => variants.includes(v));
-  const neqMatches = [...guardBody.matchAll(new RegExp(`\\b${escaped}\\s*!=\\s*([A-Z][A-Za-z0-9_]*)\\b`, "g"))]
+  const neqMatches = [...guard.matchAll(new RegExp(`\\b${escaped}\\s*!=\\s*([A-Z][A-Za-z0-9_]*)\\b`, "g"))]
     .map((m) => m[1]).filter((v) => variants.includes(v));
   if (eqMatches.length) {
-    const isNegated = new RegExp(`not\\s*\\([^)]*\\b${escaped}\\s*==`).test(guardBody);
+    const isNegated = new RegExp(`not\\s*\\([^)]*\\b${escaped}\\s*==`).test(guard);
     if (!isNegated) return [...new Set(eqMatches)];
   }
   if (neqMatches.length) {
@@ -470,31 +471,26 @@ function extractFieldExpr(body: string, field: string): string | undefined {
   return undefined;
 }
 
-function extractTargetBranches(body: string, statusField: string, variants: string[], enumParam?: string): { to: string; condition?: string; isParam?: boolean }[] {
-  const trimmed = body.trim();
-  const topIf = parseIfExpr(trimmed);
-  if (topIf) {
-    const yes = extractTargetBranches(topIf.thenBranch, statusField, variants, enumParam)
-      .map((b) => ({ ...b, condition: b.condition ? `${topIf.cond} and ${b.condition}` : topIf.cond }));
-    const no = extractTargetBranches(topIf.elseBranch, statusField, variants, enumParam)
-      .map((b) => ({ ...b, condition: b.condition ? `not(${topIf.cond}) and ${b.condition}` : `not(${topIf.cond})` }));
-    return [...yes, ...no];
-  }
-  const value = extractFieldExpr(trimmed, statusField);
-  if (!value) return [{ to: "__SELF__" }];
-  const valIf = parseIfExpr(value);
-  if (valIf) {
-    const out: { to: string; condition?: string }[] = [];
-    const t = valIf.thenBranch.trim();
-    const e = valIf.elseBranch.trim();
-    if (variants.includes(t)) out.push({ to: t, condition: valIf.cond });
-    if (variants.includes(e)) out.push({ to: e, condition: `not(${valIf.cond})` });
-    return out.length ? out : [{ to: "__SELF__" }];
-  }
-  const clean = value.trim();
-  if (variants.includes(clean)) return [{ to: clean }];
-  if (enumParam && clean === enumParam) return [{ to: "__PARAM__", isParam: true }];
-  return [{ to: "__SELF__" }];
+interface TargetBranch { to: string; condition?: string; isParam?: boolean }
+
+function extractTargetBranches(body: string, stateParam: string, statusField: string, variants: string[], enumParam?: string): TargetBranch[] {
+  const visit = (expr: string, field: boolean): TargetBranch[] => {
+    const choice = parseIfExpr(expr);
+    if (choice) {
+      const under = (condition: string, branch: string) => visit(branch, field)
+        .map((b) => ({ ...b, condition: b.condition ? `${condition} and ${b.condition}` : condition }));
+      return [...under(choice.cond, choice.thenBranch), ...under(`not(${choice.cond})`, choice.elseBranch)];
+    }
+    if (!field) {
+      const value = extractFieldExpr(expr, statusField);
+      return value ? visit(value, true) : [{ to: "__SELF__" }];
+    }
+    if (expr === `${stateParam}.${statusField}`) return [{ to: "__SELF__" }];
+    if (expr === enumParam) return [{ to: "__PARAM__", isParam: true }];
+    return variants.includes(expr) ? [{ to: expr }] : [];
+  };
+  const branches = visit(body, false);
+  return branches.length ? branches : [{ to: "__SELF__" }];
 }
 
 function extractScopedStates(expr: string, statusField: string, variants: string[]): string[] {
@@ -623,29 +619,28 @@ function buildEnumProjection(
     const guardExpr = guardDef ? collapse(guardDef.body) : undefined;
     const stateParam = tr.params[0]?.name ?? "s";
     const enumParam = tr.params.slice(1).find((p) => p.type === statusEnumType && p.name !== "by")?.name;
-    const branches = extractTargetBranches(tr.body, statusField, variants, enumParam);
+    const branches = extractTargetBranches(tr.body, stateParam, statusField, variants, enumParam);
     const fromStates = extractFromStates(guardExpr, stateParam, statusField, variants)
       ?? extractFromStates(collapse(tr.body), stateParam, statusField, variants);
 
-    if (branches.some((b) => b.isParam) && enumParam) {
-      const sp = escapeRegex(stateParam);
-      const ep = escapeRegex(enumParam);
-      const forbid = guardExpr?.match(new RegExp(`not\\s*\\(\\s*${sp}\\.${escapedStatus}\\s*==\\s*([A-Z]\\w*)\\s+and\\s+${ep}\\s*==\\s*([A-Z]\\w*)\\s*\\)`));
-      const noSame = Boolean(guardExpr && new RegExp(`${sp}\\.${escapedStatus}\\s*!=\\s*${ep}`).test(guardExpr));
-      for (const from of fromStates ?? variants) {
-        for (const to of variants) {
-          if (noSame && from === to) continue;
-          if (forbid && forbid[1] === from && forbid[2] === to) continue;
-          edges.push(makeEdge(tr, guardDef, roles, from, to));
-        }
-      }
-      continue;
-    }
-
-    const sources = fromStates ?? [initialStatus];
+    const hasParam = enumParam && branches.some((b) => b.isParam);
+    const sources = fromStates ?? (hasParam ? variants : [initialStatus]);
     for (const from of sources) {
       for (let bi = 0; bi < branches.length; bi++) {
         const branch = branches[bi];
+        const idSuffix = branches.length > 1 ? `#${bi}` : "";
+        if (branch.isParam && enumParam) {
+          const sp = escapeRegex(stateParam);
+          const ep = escapeRegex(enumParam);
+          const forbid = guardExpr?.match(new RegExp(`not\\s*\\(\\s*${sp}\\.${escapedStatus}\\s*==\\s*([A-Z]\\w*)\\s+and\\s+${ep}\\s*==\\s*([A-Z]\\w*)\\s*\\)`));
+          const noSame = Boolean(guardExpr && new RegExp(`${sp}\\.${escapedStatus}\\s*!=\\s*${ep}`).test(guardExpr));
+          for (const to of variants) {
+            if (noSame && from === to) continue;
+            if (forbid && forbid[1] === from && forbid[2] === to) continue;
+            edges.push(makeEdge(tr, guardDef, roles, from, to, { idSuffix, condition: branch.condition }));
+          }
+          continue;
+        }
         const to = branch.to === "__SELF__" ? from : branch.to;
         const fair = parsed.fairs.get(tr.name);
         const live = livenessByFrom.get(from);
@@ -653,7 +648,7 @@ function buildEnumProjection(
           ? { rule: live.rule, ...(live.within !== undefined ? { within: live.within } : {}), ...(fair ? { fair } : {}) }
           : undefined;
         edges.push(makeEdge(tr, guardDef, roles, from, to, {
-          idSuffix: branches.length > 1 ? `#${bi}` : "",
+          idSuffix,
           condition: branch.condition,
           liveness,
         }));
@@ -871,12 +866,13 @@ function enrichMeta(
     if (!sb) blocksByStoryKey.set(block.storyKey, sb = []);
     sb.push(block);
 
+    const uniqueHeading = headingCounts.get(block.heading) === 1;
     const role = roleOfRule(block, transSet, guardNameSet);
     const firstEdge = firstEdgeByRuleKey.get(block.key);
     const defsSet = new Set(block.defs);
     const linkedComps: RuleMeta["components"] = [];
     for (const c of sameSpecComps) {
-      const citesRule = c.citedHeadings.has(block.heading);
+      const citesRule = c.citedHeadings.has(block.key) || (uniqueHeading && c.citedHeadings.has(block.heading));
       const symbols = c.uses.length > 0 ? c.uses.filter((sym) => defsSet.has(sym)) : [];
       if (citesRule || symbols.length > 0) {
         linkedComps.push({ id: c.id, name: c.name, file: c.file, symbols });
@@ -892,7 +888,7 @@ function enrichMeta(
       ...(firstEdge ? { transition: { name: firstEdge.name, from: firstEdge.from, to: firstEdge.to, sender: firstEdge.sender, guard: firstEdge.guard } } : {}),
       ...(firstLine ? { exprPreview: Array.from(firstLine).slice(0, 120).join("") } : {}),
       components: linkedComps,
-      tests: [...new Set([...testFilesFor(block.key), ...(headingCounts.get(block.heading) === 1 ? testFilesFor(block.heading) : [])])],
+      tests: [...new Set([...testFilesFor(block.key), ...(uniqueHeading ? testFilesFor(block.heading) : [])])],
     };
   }
 

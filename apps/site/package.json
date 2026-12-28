@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "dev:cf": "ALCHEMY_FAST_DISTILLED=1 alchemy dev",
-    "build": "vite build",
+    "build": "vite build && node --experimental-vm-modules ../../bench/frontend.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p deploy/tsconfig.json",
     "test": "vitest run",

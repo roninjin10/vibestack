@@ -1544,6 +1544,10 @@
       "outputs": []
     },
     "@repo/site#build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/bench/frontend.mjs"
+      ],
       "dependsOn": [
         "^build",
         "repository"

@@ -43,13 +43,13 @@ function withPreloads(html: string, preloads: readonly string[] | undefined): st
     .map((href) => `    <link rel="modulepreload" crossorigin href="${escapeHtml(href)}" />`)
     .join("\n");
   if (!tags) return html;
-  return html.replace("</head>", `${tags}\n  </head>`);
+  return html.replace("</head>", () => `${tags}\n  </head>`);
 }
 
-function withBody(html: string, route: RouteKind | "not-found", body: string): string {
+export function withBody(html: string, route: RouteKind | "not-found", body: string): string {
   const pattern = /<div id="root"><\/div>/;
   if (!pattern.test(html)) throw new Error('index.html has no <div id="root"></div> to prerender into');
-  return html.replace(pattern, `<div id="root" data-route="${route}">${body}</div>`);
+  return html.replace(pattern, () => `<div id="root" data-route="${route}">${body}</div>`);
 }
 
 function documentOf(template: string, page: DocPage, body: string, preloads?: readonly string[]): string {

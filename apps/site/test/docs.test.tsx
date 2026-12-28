@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { FIGURES } from "../src/docs/figures.tsx";
+import { CodeBlock } from "../src/docs/Markdown.tsx";
 import { DOC_PAGES } from "../src/docs/pages.ts";
-import { prerenderDocs, prerenderHome, prerenderNotFound } from "../src/docs/prerender.tsx";
+import { prerenderDocs, prerenderHome, prerenderNotFound, withBody } from "../src/docs/prerender.tsx";
 import { repositoryFileUrl } from "../src/links.ts";
 
 const template = readFileSync(path.resolve(import.meta.dirname, "../index.html"), "utf8");
@@ -11,6 +13,19 @@ const rendered = new Map(prerenderDocs(template).map((page) => [page.path, page.
 const ids = (html: string) => new Set([...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id));
 
 describe("a newcomer reads the docs on vibestack.fun", () => {
+  it("preserves dollar sequences in rendered code inside a single root", () => {
+    const body = renderToString(<CodeBlock text={"'^foo$' $& $$ $`"} />);
+    const html = withBody(template, "docs", body);
+    expect(html.match(/id="root"/g)).toHaveLength(1);
+    expect(html).toContain(`<div id="root" data-route="docs">${body}</div>`);
+  });
+
+  it("preserves dollar sequences in escaped preload URLs", () => {
+    const { html } = prerenderNotFound(template, ["/assets/$$-$&-$'.js"]);
+    expect(html.match(/<\/head>/g)).toHaveLength(1);
+    expect(html).toContain(`href="/assets/$$-$&amp;-$'.js"`);
+  });
+
   it("prerenders the home page into index.html", () => {
     const home = prerenderHome(template);
     expect(home.file).toBe("index.html");

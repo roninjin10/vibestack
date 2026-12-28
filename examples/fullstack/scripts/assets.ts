@@ -55,7 +55,7 @@ export function prepare(root: string, mode: string) {
   if (mode !== "dev") {
     const dir = mode === "test" ? "test-web" : "web";
     build(root, dir, [...source, "tokens.json", "generated/*.css", "vite.config.ts", ".env*", "src/web/.env*"],
-      [`dist/${dir}`], ["exec", "vite", "build", "--outDir", `../../dist/${dir}`, "--logLevel", "error"]);
+      [`dist/${dir}`], ["exec", "vite", "build", "--mode", mode === "test" ? "test" : "production", "--outDir", `../../dist/${dir}`, "--logLevel", "error"]);
   }
 }
 

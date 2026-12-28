@@ -19,9 +19,9 @@ it("transfers a restored simulation aggregate only when it was rewritten", async
     const output = path.join(root, "github-output");
     const args = ["precompute-simulations", "--shard", "1", "--shards", "1", "--out", path.join(root, "out"), "--github-output", output];
 
-    const status = await runCiCommand(root, args, async () => {
+    const status = await runCiCommand(root, args, () => {
       fs.writeFileSync(path.join(cache, rewritten), "after the rewrite");
-      return { results: [] };
+      return Promise.resolve({ results: [] });
     });
 
     expect(status).toBe(0);

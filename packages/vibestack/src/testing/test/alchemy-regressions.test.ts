@@ -14,7 +14,7 @@ const configs: Record<"s3" | "api", (fetch: Fetch) => R2BucketConfig> = {
 function bucket(kind: "s3" | "api", version: string | undefined, firstReply: (commit: () => void) => Response) {
   let current = version;
   let calls = 0;
-  return createR2BucketClient(configs[kind](async (_url, init) => {
+  const handle = (init?: RequestInit): Response => {
     const headers = new Headers(init?.headers);
     const ifMatch = headers.get("if-match");
     const refused = (ifMatch !== null && ifMatch !== current) || (headers.get("if-none-match") === "*" && current !== undefined);
@@ -24,7 +24,9 @@ function bucket(kind: "s3" | "api", version: string | undefined, firstReply: (co
     if (calls === 1) return firstReply(commit);
     commit();
     return new Response(null, { status: 200, headers: { etag: "v2" } });
-  }));
+  };
+  // A lost response throws inside the executor, which rejects the promise.
+  return createR2BucketClient(configs[kind]((_url, init) => new Promise((resolve) => { resolve(handle(init)); })));
 }
 
 const lost = (commit: () => void): Response => { commit(); throw new TypeError("connection reset"); };
@@ -56,7 +58,7 @@ function probe(check: Omit<EndpointCheck, "path">, replies: (() => Response)[], 
   let next = 0;
   return verifyDeploymentEndpoints("https://app.example", [{ path: "/version", ...check }], {
     commitSha,
-    fetch: async () => replies[Math.min(next++, replies.length - 1)]!(),
+    fetch: () => Promise.resolve(replies[Math.min(next++, replies.length - 1)]!()),
     sleep: async () => {},
     throwOnFailure: false,
   });

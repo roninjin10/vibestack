@@ -1,0 +1,8 @@
+{
+  "README.md": [
+    "packages/vibestack/src/qa/test/qa.test.ts"
+  ],
+  "bench/frontend.md": [
+    "tests/frontend.test.mjs"
+  ]
+}

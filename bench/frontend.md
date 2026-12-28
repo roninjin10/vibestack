@@ -4,6 +4,10 @@ The `build` script in `apps/site/package.json` checks the production output.
 To repeat the measurement from the project root with the assets in place, run
 `node --experimental-vm-modules bench/frontend.mjs` on Node 24 or newer.
 
+Run `node --test tests/frontend.test.mjs` to check asset selection, gzip
+totals, the median calculation and failure cases in a temporary build.
+The tests include a module that throws if executed.
+
 | Metric | Baseline (v26.5.0) | Limit |
 | --- | ---: | ---: |
 | Raw bytes | 1,364,931 | 1,474,560 |

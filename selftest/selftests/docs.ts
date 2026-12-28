@@ -147,6 +147,7 @@ describe("the documents name what exists", { concurrency: 4 }, () => {
       "README.md",
       "SPEC.md",
       "apps/site/public/SKILL.md",
+      "bench/frontend.md",
       "examples/assistant/README.md",
       "examples/dashboard/README.md",
       "examples/everything-dev/README.md",

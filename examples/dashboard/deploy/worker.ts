@@ -24,7 +24,10 @@ interface DashboardState {
   readonly projects: Projects.Registry;
 }
 
+const corruptState = { ok: false, status: 500, error: "corrupt persisted state" } as const;
+
 type EventResult =
+  | typeof corruptState
   | {
       readonly ok: true;
       readonly target: "tracker";
@@ -246,13 +249,25 @@ export class TrackerDO extends DurableObject {
     return this.cache;
   }
 
-  async getState(): Promise<DashboardState> {
-    return this.ensureLoaded(false);
+  // spec/tracker.md, "Story: Edit through the dashboard"
+  private loadState(createIfMissing: boolean): DashboardState | typeof corruptState {
+    try {
+      return this.ensureLoaded(createIfMissing);
+    } catch (error) {
+      if (error instanceof CorruptStateError) return corruptState;
+      throw error;
+    }
+  }
+
+  async getState() {
+    return this.loadState(false);
   }
 
   // spec/kernel.md, "Story: A list page never comes up empty"
   async chatTasks(by: string, page: number) {
-    return listChatTasks(this.ensureLoaded(false).tracker, by, page);
+    const state = this.loadState(false);
+    if ("error" in state) return state;
+    return listChatTasks(state.tracker, by, page);
   }
 
   async purgeSmoke(): Promise<void> {
@@ -272,7 +287,8 @@ export class TrackerDO extends DurableObject {
       return { ok: false, status: 400, error: "body must be a JSON object" };
     }
     const target = payload.target === undefined ? "tracker" : payload.target;
-    const current = this.ensureLoaded(true);
+    const current = this.loadState(true);
+    if ("error" in current) return current;
     // spec/projects.md, "Story: Connect a sheet as a project"; spec/projects.md, "The admin screen never gives two projects the same channel"
     if (target === "projects") {
       const event = Projects.parseEvent(payload.event);
@@ -362,7 +378,9 @@ export default {
           const result = await env.TRACKER.getByName(room).chatTasks(auth.by, query.page);
           return result.ok ? jsonResponse(result) : jsonResponse({ ok: false, error: result.error }, result.status);
         }
-        return jsonResponse(await env.TRACKER.getByName(room).getState());
+        const state = await env.TRACKER.getByName(room).getState();
+        if ("error" in state) return jsonResponse({ ok: false, error: state.error }, state.status);
+        return jsonResponse(state);
       }
       if (request.method === "DELETE" && url.pathname === "/api/state") {
         const auth = await authenticateDashboardSender(env.SENDER_TOKENS, request.headers.get("authorization"));
@@ -398,10 +416,7 @@ export default {
         return jsonResponse(result);
       }
       return jsonResponse({ error: "not found" }, 404);
-    } catch (error) {
-      if (error instanceof CorruptStateError) {
-        return jsonResponse({ ok: false, error: "corrupt persisted state" }, 500);
-      }
+    } catch {
       return jsonResponse({ ok: false, error: "internal server error" }, 500);
     }
   },

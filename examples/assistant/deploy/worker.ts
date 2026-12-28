@@ -15,7 +15,10 @@ import {
   validateHearPayload,
 } from "./lib.ts";
 
+const corruptState = { ok: false, status: 500, error: "corrupt persisted state" } as const;
+
 type HearResult =
+  | typeof corruptState
   | {
       readonly ok: true;
       readonly state: PublicAssistantState;
@@ -228,8 +231,19 @@ export class AssistantDO extends DurableObject {
     this.cache = { state: nextState, done: nextDone, receipts: nextReceipts };
   }
 
-  async getState(): Promise<PublicAssistantState> {
-    const current = this.ensureLoaded(false);
+  // spec/assistant.md, "Story: Survive a restart"
+  private loadForRpc(createIfMissing: boolean) {
+    try {
+      return this.ensureLoaded(createIfMissing);
+    } catch (error) {
+      if (error instanceof CorruptStateError) return corruptState;
+      throw error;
+    }
+  }
+
+  async getState(): Promise<PublicAssistantState | typeof corruptState> {
+    const current = this.loadForRpc(false);
+    if ("error" in current) return current;
     return toPublicState(current.state, current.done);
   }
 
@@ -251,7 +265,8 @@ export class AssistantDO extends DurableObject {
       return { ok: false, status: validated.status, error: validated.error };
     }
     const { event, saveCard, said } = validated.input;
-    const loaded = this.ensureLoaded(true);
+    const loaded = this.loadForRpc(true);
+    if ("error" in loaded) return loaded;
     let state = loaded.state;
     const seenReceipts = new Set(loaded.receipts);
     const addedDone: RedactedEffect[] = [];
@@ -325,7 +340,9 @@ export default {
         if (!auth.ok) {
           return jsonResponse({ ok: false, error: auth.error }, auth.status);
         }
-        return jsonResponse(await env.ASSISTANT.getByName(session).getState());
+        const state = await env.ASSISTANT.getByName(session).getState();
+        if ("error" in state) return jsonResponse({ ok: false, error: state.error }, state.status);
+        return jsonResponse(state);
       }
       if (request.method === "DELETE" && url.pathname === "/api/state") {
         const auth = await authenticateAssistantSender(env.SENDER_TOKENS, request.headers.get("authorization"));
@@ -357,10 +374,7 @@ export default {
         return jsonResponse(result);
       }
       return jsonResponse({ error: "not found" }, 404);
-    } catch (error) {
-      if (error instanceof CorruptStateError) {
-        return jsonResponse({ ok: false, error: "corrupt persisted state" }, 500);
-      }
+    } catch {
       return jsonResponse({ ok: false, error: "internal server error" }, 500);
     }
   },

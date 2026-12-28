@@ -32,7 +32,7 @@ export const TodoRow = memo(function TodoRow({
   todo: { id, title, done, deleted },
   onEdit,
 }: TodoRowProps) {
-  const [draft, setDraft] = useState<string>();
+  const [draft, setDraft] = useState<{ original: string; value: string }>();
   const restoreFocus = useRef(false);
   const renameButtonRef = useCallback((node: HTMLButtonElement | null) => {
     if (node && restoreFocus.current) {
@@ -45,7 +45,7 @@ export const TodoRow = memo(function TodoRow({
     [providedTodos, client],
   );
   const pending = isPending ?? (client ? client.pending.some((p) => p.op.id === id) : false);
-  const renamed = draft?.trim() ?? "";
+  const renamed = draft?.value.trim() ?? "";
   const stop = (refocus = false) => {
     if (refocus) restoreFocus.current = true;
     setDraft(undefined);
@@ -58,14 +58,14 @@ export const TodoRow = memo(function TodoRow({
   const canRemove = providedCanRemove ?? (todos ? opAllowed(todos, remove) : !deleted);
   const commitRename = (refocus = false) => {
     const allowed = todos ? opAllowed(todos, rename) : !deleted && renamed !== "";
-    if (renamed !== title && allowed) onEdit(rename);
+    if (renamed !== draft?.original && renamed !== title && allowed) onEdit(rename);
     stop(refocus);
   };
   return (
     <li data-story='spec/client.md, "Story: Hear back from the server"' data-quint="receiveAck" aria-busy={pending} className={cn("flex items-center gap-2 border-b py-2", pending && "opacity-50")}>
       <Checkbox data-story='spec/todo.md, "Story: Keep a shared list of things to do"' data-quint="edit" checked={done} disabled={!canTick} aria-label={`Mark ${title} ${done ? "not done" : "done"}`} onCheckedChange={() => onEdit(tick)} />
       {draft === undefined ? (
-        <button data-story='spec/todo.md, "Story: Keep a shared list of things to do"' data-quint="edit" ref={renameButtonRef} type="button" disabled={!canRenameCurrent} aria-label={`Rename ${title}`} onClick={() => setDraft(title)} className={cn(focusRing, "flex-1 rounded-sm text-left", done && "text-muted-foreground line-through")}>
+        <button data-story='spec/todo.md, "Story: Keep a shared list of things to do"' data-quint="edit" ref={renameButtonRef} type="button" disabled={!canRenameCurrent} aria-label={`Rename ${title}`} onClick={() => setDraft({ original: title.trim(), value: title })} className={cn(focusRing, "flex-1 rounded-sm text-left", done && "text-muted-foreground line-through")}>
           {title}
         </button>
       ) : (
@@ -79,10 +79,10 @@ export const TodoRow = memo(function TodoRow({
           <Input
             data-story='spec/todo.md, "Story: Keep a shared list of things to do"' data-quint="edit"
             autoFocus
-            value={draft}
+            value={draft.value}
             onFocus={(event) => event.target.select()}
             aria-label={`New title of ${title}`}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => setDraft({ ...draft, value: event.target.value })}
             onBlur={() => commitRename(false)}
             onKeyDown={(event) => {
               if (event.key === "Escape") {

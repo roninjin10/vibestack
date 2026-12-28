@@ -1,6 +1,6 @@
 import { Effect, ManagedRuntime } from "effect";
 import { HttpServer } from "effect/http/HttpServer";
-import { chromium, type Locator } from "playwright";
+import { chromium, type Locator, type Page } from "playwright";
 import { expect, it } from "vitest";
 import { Served } from "./served.vibe";
 
@@ -55,27 +55,57 @@ it("queues edits offline, announces a refused rename, and converges with another
     await binding(tick, list, "edit");
     await tick.click();
     await a.getByRole("checkbox", { name: "Mark Buy apples not done", checked: true }).waitFor();
-    const rename = async (from: string, to: string) => {
-      const button = a.getByRole("button", { name: `Rename ${from}` });
+    const renameField = (page: Page, name: string) => page.getByRole("textbox", { name: `New title of ${name}` });
+    const openRename = async (page: Page, from: string) => {
+      const button = page.getByRole("button", { name: `Rename ${from}` });
       await binding(button, list, "edit");
       await button.click();
-      const input = a.getByRole("textbox", { name: `New title of ${from}` });
+      const input = renameField(page, from);
       await binding(input, list, "edit");
+      return input;
+    };
+    const rename = async (page: Page, from: string, to: string) => {
+      const input = await openRename(page, from);
       await input.fill(to);
       await input.press("Enter");
-      await a.getByRole("button", { name: `Rename ${to}` }).waitFor();
+      await page.getByRole("button", { name: `Rename ${to}` }).waitFor();
     };
-    await rename("Buy apples", "Buy pears");
+    for (const [from, to, finish, version] of [
+      ["Buy apples", "Buy oranges", "blur", 3],
+      ["Buy oranges", "Buy grapes", "Enter", 4],
+    ] as const) {
+      await openRename(a, from);
+      await rename(b, from, to);
+      const untouched = renameField(a, to);
+      await binding(untouched, list, "edit");
+      expect(await untouched.inputValue()).toBe(from);
+      if (finish === "blur") await untouched.blur();
+      else await untouched.press("Enter");
+      await row.getByRole("button", { name: /^Rename / }).waitFor();
+      await expect.poll(() => row.getAttribute("aria-busy")).toBe("false");
+      expect(await row.innerText()).toContain(to);
+      expect(await snapshot()).toMatchObject({ version, todos: [{ title: to }] });
+    }
+
+    const draft = await openRename(a, "Buy grapes");
+    await draft.fill("Buy pears");
+    await rename(b, "Buy grapes", "Buy cherries");
+    const edited = renameField(a, "Buy cherries");
+    await binding(edited, list, "edit");
+    expect(await edited.inputValue()).toBe("Buy pears");
+    await edited.press("Enter");
+    await a.getByRole("button", { name: "Rename Buy pears" }).waitFor();
     const remove = b.getByRole("button", { name: "Remove Buy pears" });
     await binding(remove, list, "edit");
     await expect.poll(() => row.getAttribute("aria-busy")).toBe("false");
+    expect(await snapshot()).toMatchObject({ version: 6, todos: [{ title: "Buy pears" }] });
 
     // spec/client.md, "A client can catch up after editing, and can be told of a refusal"
     await setOnline(false);
-    await rename("Buy pears", "Buy plums");
+    await rename(a, "Buy pears", "Buy plums");
     expect(await row.getAttribute("aria-busy")).toBe("true");
     await remove.click();
-    await expect.poll(snapshot).toMatchObject({ version: 4, todos: [{ title: "Buy pears", done: true, deleted: true }] });
+    await expect.poll(snapshot).toMatchObject({ version: 7, todos: [{ title: "Buy pears", done: true, deleted: true }] });
     expect(await row.innerText()).toContain("Buy plums");
     await setOnline(true);
     const refusal = a.getByRole("status", { name: "1 edit refused" });
@@ -83,7 +113,7 @@ it("queues edits offline, announces a refused rename, and converges with another
     expect(await refusal.innerText()).toContain("1");
     expect(await row.count()).toBe(0);
     expect(await b.getByRole("listitem").count()).toBe(0);
-    expect(await snapshot()).toMatchObject({ version: 4, todos: [{ title: "Buy pears", done: true, deleted: true }] });
+    expect(await snapshot()).toMatchObject({ version: 7, todos: [{ title: "Buy pears", done: true, deleted: true }] });
   } finally {
     await browser.close();
     await app.dispose();

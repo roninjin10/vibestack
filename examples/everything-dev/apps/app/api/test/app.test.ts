@@ -140,6 +140,30 @@ describe("everything.dev verified counter plugin", () => {
         expect(observed).toEqual(recorded);
         await page.reload();
         await verify(0, 4);
+
+        const otherSession = createCounterService({ store: sharedStore });
+        await otherSession.rpc.increment({ type: "increment", amount: 2 }, memberAuth);
+        const increment = button("Increment by 1");
+        await binding(increment, "increment");
+        const admin = button("Admin");
+        const url = server.url + "/rpc/counter.increment";
+        for (const outcome of ["refusal", "disconnect"]) {
+          await button("Anonymous").click();
+          await page.route(url, async (route) => {
+            const response = outcome === "refusal" ? await route.fetch() : undefined;
+            await admin.click();
+            if (response) await route.fulfill({ response });
+            else await route.abort();
+          }, { times: 1 });
+          await increment.click();
+          await expect.poll(() => admin.getAttribute("aria-pressed")).toBe("true");
+          await expect.poll(() => increment.isEnabled()).toBe(true);
+          await verify(2, 5);
+          expect(await refusal.isVisible(), "stale counter error after " + outcome).toBe(false);
+        }
+        await increment.click();
+        await verify(3, 6);
+        expect(await refusal.isVisible()).toBe(false);
       } finally {
         await server.close();
       }

@@ -35,6 +35,14 @@ function publish(next: StoreSnapshot): void {
 
 async function callRpc(role: DemoRole, event?: counter.Event): Promise<void> {
   const { procedure } = event ? endpoints[event.type] : counter.getEndpoint;
+  const finish = (error: string | null, state?: counter.State): void => {
+    publish({
+      ...snapshot,
+      state: state ?? snapshot.state,
+      pending: false,
+      error: event && snapshot.role !== role ? null : error,
+    });
+  };
   publish({ ...snapshot, pending: true });
   try {
     const response = await fetch(`/rpc/${procedure}`, {
@@ -54,18 +62,9 @@ async function callRpc(role: DemoRole, event?: counter.Event): Promise<void> {
     const error = "error" in parsed ? parsed.error : undefined;
     const refusal = error && typeof error === "object" && "code" in error && typeof error.code === "string"
       && "message" in error && typeof error.message === "string" ? `${error.code}: ${error.message}` : "Operation refused.";
-    publish({
-      ...snapshot,
-      state: state ?? snapshot.state,
-      pending: false,
-      error: parsed.ok ? null : refusal,
-    });
+    finish(parsed.ok ? null : refusal, state);
   } catch {
-    publish({
-      ...snapshot,
-      pending: false,
-      error: "Unable to reach the verified plugin API.",
-    });
+    finish("Unable to reach the verified plugin API.");
   }
 }
 

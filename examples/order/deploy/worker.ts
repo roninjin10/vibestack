@@ -29,7 +29,10 @@ interface OrderSnapshot {
   readonly log: readonly Sent[];
 }
 
+const corruptState = { ok: false, error: "corrupt persisted state" } as const;
+
 type DispatchResult =
+  | typeof corruptState
   | { readonly ok: true; readonly snapshot: OrderSnapshot }
   | { readonly ok: false; readonly error: string; readonly snapshot: OrderSnapshot };
 
@@ -194,8 +197,19 @@ export class OrderBookDO extends DurableObject {
     return { id, order, balance: balance(order), log };
   }
 
-  async getSnapshot(id: string): Promise<OrderSnapshot> {
-    const current = this.ensureLoaded(false);
+  // spec/index.md, "Story: Reach the shop over HTTP"
+  private loadForRpc(createIfMissing: boolean) {
+    try {
+      return this.ensureLoaded(createIfMissing);
+    } catch (error) {
+      if (error instanceof CorruptStateError) return corruptState;
+      throw error;
+    }
+  }
+
+  async getSnapshot(id: string): Promise<OrderSnapshot | typeof corruptState> {
+    const current = this.loadForRpc(false);
+    if ("error" in current) return current;
     return this.snapshotOf(id, current.order, current.log);
   }
 
@@ -212,7 +226,8 @@ export class OrderBookDO extends DurableObject {
   }
 
   async dispatch(id: string, event: Event, by: Role): Promise<DispatchResult> {
-    const current = this.ensureLoaded(true);
+    const current = this.loadForRpc(true);
+    if ("error" in current) return current;
     if (!enabled(current.order, event, by)) {
       return {
         ok: false,
@@ -282,7 +297,8 @@ export default {
       const { id, endpoint } = route;
       const stub = env.ORDER_BOOK.getByName(id);
       if (endpoint.method === "Get") {
-        return jsonResponse(await stub.getSnapshot(id));
+        const snapshot = await stub.getSnapshot(id);
+        return jsonResponse(snapshot, "error" in snapshot ? 500 : 200);
       }
       const auth = await authenticateOrderSender(env.SENDER_TOKENS, request.headers.get("authorization"));
       if (!auth.ok) {
@@ -309,12 +325,11 @@ export default {
       if (event === undefined) {
         return jsonResponse({ ok: false, error: `not what ${endpoint.does} carries` }, 400);
       }
-      const { snapshot, ...outcome } = await stub.dispatch(id, event, auth.role);
+      const result = await stub.dispatch(id, event, auth.role);
+      if (!("snapshot" in result)) return jsonResponse(result, 500);
+      const { snapshot, ...outcome } = result;
       return jsonResponse({ ...outcome, ...snapshot }, outcome.ok ? 200 : 409);
-    } catch (error) {
-      if (error instanceof CorruptStateError) {
-        return jsonResponse({ ok: false, error: "corrupt persisted state" }, 500);
-      }
+    } catch {
       return jsonResponse({ ok: false, error: "internal server error" }, 500);
     }
   },

@@ -231,17 +231,23 @@ function resolveUserSlug(env: Readonly<Record<string, string | undefined>>): str
   return sanitizeSlug(raw, "dev", 20);
 }
 
+function worktreeSlug(name: string): string {
+  const slug = sanitizeSlug(name, "repo", Infinity);
+  if (slug.length <= 24) return slug;
+  return `${slug.slice(0, 17).replace(/-+$/, "")}-${sha256Hex(slug).slice(0, 6)}`;
+}
+
 function resolveWorktreeSlug(cwd: string): string {
   let dir = path.resolve(cwd);
   for (;;) {
     if (fs.existsSync(path.join(dir, ".git"))) {
-      return sanitizeSlug(path.basename(dir), "repo", 24);
+      return worktreeSlug(path.basename(dir));
     }
     const parent = path.dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
-  return sanitizeSlug(path.basename(path.resolve(cwd)), "repo", 24);
+  return worktreeSlug(path.basename(path.resolve(cwd)));
 }
 
 function parseExplicitStage(raw: string, defaultUser: string, defaultWorktree: string): StageTarget {
@@ -438,6 +444,25 @@ function validateProbeResponse(
   if (!matchesStatus(status, check.expectedStatus)) {
     return `expected HTTP ${String(check.expectedStatus ?? 200)}, got ${String(status)}`;
   }
+  const expectedSha = check.expectedCommitSha ?? (check.expectJson ? defaultCommitSha : undefined);
+  const needsJson = check.expectJson !== undefined
+    || (expectedSha !== undefined && check.method !== "HEAD" && headers.get("content-type")?.includes("application/json"));
+  let parsedJson: unknown;
+  let jsonError: string | undefined;
+  if (needsJson) {
+    try {
+      parsedJson = JSON.parse(bodyText) as unknown;
+    } catch (error) {
+      jsonError = `response body is not valid JSON: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  }
+  const actualSha = extractCommitSha(headers, parsedJson);
+  const shaMatches = !expectedSha || Boolean(
+    actualSha
+    && (actualSha.startsWith(expectedSha) || (actualSha.length >= 7 && expectedSha.startsWith(actualSha))),
+  );
+  const shaMismatch = shaMatches ? undefined : `expected commit SHA "${expectedSha}", got "${actualSha ?? "none"}"`;
+  if (actualSha && shaMismatch) return shaMismatch;
   for (const [name, expected] of Object.entries(check.expectedHeaders ?? {})) {
     const actual = headers.get(name);
     if (actual === null) return `missing expected header "${name}"`;
@@ -450,33 +475,14 @@ function validateProbeResponse(
       return `response body did not contain "${needle}"`;
     }
   }
-  const expectedSha = check.expectedCommitSha ?? (check.expectJson ? defaultCommitSha : undefined);
-  let parsedJson: unknown;
-  const needsJson = check.expectJson !== undefined || (expectedSha !== undefined && headers.get("content-type")?.includes("application/json"));
-  if (needsJson) {
-    try {
-      parsedJson = JSON.parse(bodyText) as unknown;
-    } catch (error) {
-      return `response body is not valid JSON: ${error instanceof Error ? error.message : String(error)}`;
-    }
-  }
+  if (jsonError) return jsonError;
   if (check.expectJson) {
     const verdict = check.expectJson(parsedJson);
     if (verdict !== true) {
       return typeof verdict === "string" ? verdict : "JSON predicate returned false";
     }
   }
-  if (expectedSha) {
-    const actualSha = extractCommitSha(headers, parsedJson);
-    const shaMatches = Boolean(
-      actualSha
-      && (actualSha.startsWith(expectedSha) || (actualSha.length >= 7 && expectedSha.startsWith(actualSha))),
-    );
-    if (!shaMatches) {
-      return `expected commit SHA "${expectedSha}", got "${actualSha ?? "none"}"`;
-    }
-  }
-  return undefined;
+  return shaMismatch;
 }
 
 function defaultSleep(ms: number): Promise<void> {
@@ -740,6 +746,7 @@ interface R2Transport {
     readonly body?: string;
     readonly headers?: Readonly<Record<string, string>>;
     readonly retryNetworkErrors?: boolean;
+    readonly conditionalWrite?: boolean;
   }) => Promise<Response>;
   readonly deleteBatch?: (keys: readonly string[]) => Promise<boolean>;
 }
@@ -791,7 +798,14 @@ function buildR2BucketClient(transport: R2Transport): R2BucketClient {
       const isCreateOnly = Boolean(condition && "ifAbsent" in condition);
       if (isCreateOnly) headers["if-none-match"] = "*";
       else if (condition && "ifVersion" in condition) headers["if-match"] = condition.ifVersion;
-      const response = await transport.sendObject({ method: "PUT", key, body, headers, retryNetworkErrors: !isCreateOnly });
+      const response = await transport.sendObject({
+        method: "PUT",
+        key,
+        body,
+        headers,
+        retryNetworkErrors: !isCreateOnly,
+        conditionalWrite: condition !== undefined,
+      });
       if (condition && (response.status === 412 || response.status === 409)) {
         await cancelBody(response);
         return undefined;
@@ -843,15 +857,26 @@ async function fetchWithR2Retry(
   send: () => Promise<Response>,
   maxRetries: number,
   retryNetworkErrors = true,
+  conditionalWrite = false,
 ): Promise<Response> {
   const attempts = Math.max(1, maxRetries + 1);
+  let mayHaveApplied = false;
   for (let attempt = 1; ; attempt += 1) {
+    let response: Response | undefined;
     try {
-      const response = await send();
-      if (attempt >= attempts || !R2_RETRYABLE_STATUSES.has(response.status)) return response;
-      await cancelBody(response);
+      response = await send();
     } catch (error) {
       if (!retryNetworkErrors || attempt >= attempts) throw error;
+      mayHaveApplied = true;
+    }
+    if (response) {
+      if (conditionalWrite && mayHaveApplied && (response.status === 412 || response.status === 409)) {
+        await cancelBody(response);
+        throw new R2RequestError(`R2 conditional write has an unknown outcome: an earlier attempt may have been applied before a retry got HTTP ${String(response.status)}`);
+      }
+      if (attempt >= attempts || !R2_RETRYABLE_STATUSES.has(response.status)) return response;
+      if (response.status !== 429) mayHaveApplied = true;
+      await cancelBody(response);
     }
     const baseDelay = Math.min(2_000, 150 * 2 ** (attempt - 1));
     await defaultSleep(Math.round(baseDelay * (0.75 + Math.random() * 0.5)));
@@ -872,6 +897,7 @@ function createS3R2Client(config: Extract<R2BucketConfig, { readonly kind: "s3" 
     readonly body?: string;
     readonly headers?: Readonly<Record<string, string>>;
     readonly retryNetworkErrors?: boolean;
+    readonly conditionalWrite?: boolean;
   }): Promise<Response> {
     const canonicalUri = `${endpointPrefix}${encodeS3Path(config.bucket, options.key)}`;
     const queryString = options.query ? canonicalQueryString(options.query) : "";
@@ -894,7 +920,7 @@ function createS3R2Client(config: Extract<R2BucketConfig, { readonly kind: "s3" 
         signal: AbortSignal.timeout(timeoutMs),
         ...(options.body !== undefined ? { body: options.body } : {}),
       });
-    }, maxRetries, options.retryNetworkErrors ?? true);
+    }, maxRetries, options.retryNetworkErrors ?? true, options.conditionalWrite ?? false);
   }
 
   return buildR2BucketClient({
@@ -997,7 +1023,7 @@ function createApiR2Client(config: Extract<R2BucketConfig, { readonly kind: "api
       }
       return { keys, children };
     },
-    sendObject: ({ method, key, body, headers, retryNetworkErrors }) =>
+    sendObject: ({ method, key, body, headers, retryNetworkErrors, conditionalWrite }) =>
       fetchWithR2Retry(
         () =>
           fetchFn(`${objectsBase}/${encodeKeyPath(key)}`, {
@@ -1008,6 +1034,7 @@ function createApiR2Client(config: Extract<R2BucketConfig, { readonly kind: "api
           }),
         maxRetries,
         retryNetworkErrors ?? true,
+        conditionalWrite ?? false,
       ),
   });
 }

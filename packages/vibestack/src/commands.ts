@@ -538,7 +538,8 @@ async function runCiPrecomputeSimulations(root: string, args: string[], prepareS
 
   if (!checkpoint) {
     for (const name of listSimulations()) {
-      if (!restored.has(name)) fs.copyFileSync(path.join(cacheDir, name), path.join(transfer, name));
+      const file = path.join(cacheDir, name);
+      if (restored.get(name) !== fileDigest(file)) fs.copyFileSync(file, path.join(transfer, name));
     }
   } else if (process.env.CACHE_PREFIX && githubOutput) {
     const contents = fs.readdirSync(checkpoint).sort().map((name) => [name, fileDigest(path.join(checkpoint, name))]);

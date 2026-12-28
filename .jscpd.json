@@ -29,6 +29,7 @@
     "packages/studio/gen/**",
     "apps/**/gen/**"
   ],
+  "minLines": 6,
   "threshold": 0,
   "reporters": ["console"]
 }

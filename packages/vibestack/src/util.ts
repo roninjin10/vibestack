@@ -1,7 +1,6 @@
 import { scriptTests, type ScriptRegistration } from "./testing/typescript-evidence.ts";
 import { scanPythonLines } from "./testing/python-evidence.ts";
 import { rustLex } from "./testing/rust-lex.ts";
-export { rustCodeLines } from "./testing/rust-lex.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -10,7 +9,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import type * as TS from "typescript";
-import { cargoWorkspaceMemberDirs, CITED_SPEC_PATH, expandWorkspacePattern, isExcludedSpecPath, isRecord, loadConfig, OWNER_MANIFEST_FILES, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs, type ResolvedVibestackConfig, type WorkspaceGlobs } from "./config.ts";
+import { cargoWorkspaceMemberDirs, CITED_SPEC_PATH, expandWorkspacePattern, isExcludedSpecPath, isRecord, loadConfig, OWNER_MANIFEST_FILES, type ResolvedVibestackConfig } from "./config.ts";
 import { escapeRegex, formatStamp, localBin, writeWhole } from "./run.ts";
 import { currentCheckMemo, evaluatorIdentity, invalidateCheckInputs, lasting, packageLocation } from "./installed.ts";
 import { heading, type Spec } from "./parse.ts";
@@ -19,7 +18,7 @@ import { REGISTRY, shellQuote } from "./skill-links.ts";
 import { hasPythonDirective, pythonContract, type PythonContract } from "./python-contracts.ts";
 import { profile, type TestProfile } from "./testing/profile.ts";
 
-export { invalidateCheckInputs, parsePnpmWorkspacePackages, shellQuote, workspaceGlobs, workspaceMemberDirs, writeWhole, type WorkspaceGlobs };
+export { invalidateCheckInputs, shellQuote, writeWhole };
 
 /** Quote an executable path for a shell command on the current platform; undefined on Windows when it holds shell metacharacters. */
 export function quoteCommandBin(binPath: string): string | undefined {
@@ -1324,28 +1323,16 @@ export const withSpecDir = <T>(specDir: string, run: () => T): T => specDirConte
 
 const QUOTED_HEADING = /((?:[^"\\]|\\(?:["\\]|(?!["\\]))|"(?=[^\s"';),`])[^"]*")+\\?)"/.source;
 const quotedHeading = new RegExp("^" + QUOTED_HEADING);
-const citationMatchers = new Map<string, { prefix: RegExp; test: RegExp }>();
-function citationMatcher(specDir: string) {
-  let entry = citationMatchers.get(specDir);
-  if (!entry) {
-    const source = `(?<![\\w/.-])(${escapeRegex(specDir)}\\/${CITED_SPEC_PATH}), "`;
-    entry = { prefix: new RegExp(source, "g"), test: new RegExp(source + QUOTED_HEADING) };
-    citationMatchers.set(specDir, entry);
+const citationPrefixes = new Map<string, RegExp>();
+function citationPrefix(specDir: string) {
+  let prefix = citationPrefixes.get(specDir);
+  if (!prefix) {
+    prefix = new RegExp(`(?<![\\w/.-])(${escapeRegex(specDir)}\\/${CITED_SPEC_PATH}), "`, "g");
+    citationPrefixes.set(specDir, prefix);
   }
-  return entry;
+  return prefix;
 }
 
-class ActiveCitationRegExp extends RegExp {
-  constructor() {
-    super(citationMatcher("spec").test.source);
-  }
-  override test(input: string): boolean {
-    return citationMatcher(specDirContext.getStore() ?? "spec").test.test(input);
-  }
-}
-
-/** Where code cites a story or rule (AGENTS.md, "Tests"). */
-export const HAS_CITATION: RegExp = new ActiveCitationRegExp();
 /** A citation of `heading` in `spec`; `at` is `file:line`, a path from the checking root. */
 export interface Citation { at: string; spec: string; heading: string; literalHeading?: string }
 export const citationHeading = (row: Citation, targets?: Pick<ReadonlySet<string>, "has">) =>
@@ -1412,7 +1399,7 @@ function citationMatches(file: string, text: string, specDir: string, includeDoc
     ranges = includeDocs ? [...comments, ...docstrings].sort(([a], [b]) => a - b) : comments;
   } else if (/\.(?:[cm]?[jt]sx?|vibex?)$/i.test(file)) ranges = scriptCitationRanges(file, text, script);
   else ranges = [[0, text.length]];
-  const pattern = citationMatcher(specDir).prefix;
+  const pattern = citationPrefix(specDir);
   let line = 1;
   let pos = 0;
   for (const [from, to, title] of ranges) {

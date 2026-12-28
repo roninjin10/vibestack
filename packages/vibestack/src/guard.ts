@@ -343,11 +343,6 @@ function strip(words: string[]): { rest: string[]; header: boolean; braces: numb
   return { rest, header, braces, opens };
 }
 
-/** A simple command as it runs: a function header, leading assignments, wrappers such as `sudo`, `/usr/bin/env` and `time -p`, and keywords such as `then` taken off, and a path verb (`/bin/rm`) by its name. */
-export function simple(words: string[]): string[] {
-  return strip(words).rest;
-}
-
 /** The top of the git checkout a directory is in: the nearest directory at or above it holding `.git`. */
 function topLevel(dir: string): string | undefined {
   for (let at = dir; ; at = path.dirname(at)) {
@@ -1428,11 +1423,6 @@ function writesOf(parts: Segment[]): Write[] {
     .map((write) => lost ? { ...write, unsure: dir } : write));
 }
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i`, `cp`, `mv` and the other commands that write, each resolved where it runs. */
-export function shellWrites(line: string, cwd: string): string[] {
-  return writesOf(segments(line, cwd)).filter(({ mode }) => !mode).map(({ file }) => file);
-}
-
 /**
  * A path a command takes away, where `mv` puts it, whether what lies under it is listed already, whether only git's
  * index lets it go (`git rm --cached`), and the directory it was found from after a `cd` that went where the guard cannot know.
@@ -1479,11 +1469,6 @@ function deletesOf(parts: Segment[]): Removal[] {
     else if (verb === "rm" || verb === "unlink") removals = named(operands(rest), dir);
     return lost ? removals.map((removal) => ({ ...removal, unsure: dir })) : removals;
   });
-}
-
-/** The files a shell command line deletes: the operands of `rm`, `git rm`, `unlink` and `find -delete`, and what `git clean -f` and `mv` take away, each resolved where it runs. */
-export function shellDeletes(line: string, cwd: string): string[] {
-  return deletesOf(segments(line, cwd)).map(({ file }) => file);
 }
 
 /** Evidence a check recorded: a trace, a counterexample, a saved Bombadil run. */

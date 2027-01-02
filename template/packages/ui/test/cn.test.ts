@@ -27,3 +27,64 @@ test("default shadow names keep the fast twMerge path and resolve conflicts", ()
   expect(fast("shadow-sm", "shadow-lg")).toBe("shadow-lg");
   expect(fast("shadow-md", "shadow-primary")).toBe("shadow-md shadow-primary");
 });
+
+test.each([
+  { text: false, shadow: false },
+  { text: true, shadow: false },
+  { text: false, shadow: true },
+  { text: true, shadow: true },
+])("last utility wins per property and scope with text=$text and shadow=$shadow", ({ text, shadow }) => {
+  const themed = cnFor({
+    text: text ? { body: "1rem" } : {},
+    shadow: shadow ? { card: "0 1px 2px" } : {},
+  });
+  const properties = {
+    "text-xs": "fontSize",
+    "text-body": text ? "fontSize" : "textColor",
+    "text-primary": "textColor",
+    "shadow-lg": "shadowSize",
+    "shadow-card": shadow ? "shadowSize" : "shadowColor",
+    "shadow-primary": "shadowColor",
+  };
+  const utilities = Object.entries(properties).flatMap(([name, property]) => [
+    { slot: property, name },
+    { slot: `hover:${property}`, name: `hover:${name}` },
+    { slot: `hover:${property}!`, name: `hover:${name}!` },
+  ]);
+
+  for (const first of utilities) {
+    for (const second of utilities) {
+      for (const third of utilities) {
+        const inputs = [first, second, third];
+        const winners = inputs.filter(
+          (item, index) => inputs.findLastIndex((other) => other.slot === item.slot) === index,
+        );
+        const names = inputs.map((item) => item.name);
+        expect(themed(...names), names.join(" ")).toBe(winners.map((item) => item.name).join(" "));
+      }
+    }
+  }
+});
+
+test.each([
+  ["weight", "font", "semibold"],
+  ["leading", "leading", "tight"],
+  ["tracking", "tracking", "wide"],
+  ["rounded", "rounded", "lg"],
+  ["blur", "blur", "md"],
+  ["animate", "animate", "pulse"],
+  ["z", "z", "20"],
+])("a theme extending only %s allows a scoped override back to a built-in value", (group, prefix, standard) => {
+  const themed = cnFor({ [group]: { custom: "var(--custom)" } });
+  const token = `${prefix}-custom`;
+  const override = `focus:${prefix}-${standard}`;
+  expect(themed(`focus:${token}`, token, override)).toBe(`${token} ${override}`);
+});
+
+test("conditional overrides merge across nested class lists and equivalent variant orders", () => {
+  const base = ["text-body", "sm:hover:text-xs", "sm:hover:text-primary"];
+  const overrides = (active: boolean) =>
+    merge(base, [null, false, { "hover:sm:text-body": active, "hover:sm:text-muted": !active }]);
+  expect(overrides(true)).toBe("text-body sm:hover:text-primary hover:sm:text-body");
+  expect(overrides(false)).toBe("text-body sm:hover:text-xs hover:sm:text-muted");
+});
